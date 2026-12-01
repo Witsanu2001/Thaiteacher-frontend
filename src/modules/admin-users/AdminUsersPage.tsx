@@ -1,5 +1,6 @@
-import { promotionOf } from "./promotion";
-import AdminPaymentsPanel from "./AdminPaymentsPanel";
+import { useFeedbackState } from "../../shared/funtion/useFeedbackState";
+import { promotionOf } from "./const/promotion";
+import AdminPaymentsPanel from "./components/AdminPaymentsPanel";
 import { useEffect, useMemo, useState } from "react";
 import type { User } from "firebase/auth";
 import { Eye, Pencil, Search, Users, X } from "lucide-react";
@@ -96,7 +97,7 @@ export default function AdminUsersPage({
 }) {
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [error, setError] = useFeedbackState("error");
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<UserProfile | null>(null);
   const [draft, setDraft] = useState<AdminUserUpdate | null>(null);
@@ -128,7 +129,7 @@ export default function AdminUsersPage({
     return () => {
       cancelled = true;
     };
-  }, [user]);
+  }, [setError, user]);
 
   const activeUsers = useMemo(
     () => users.filter((item) => item.status !== "cleared"),
@@ -212,7 +213,7 @@ export default function AdminUsersPage({
         dark={dark}
         onToggleDark={onToggleDark}
       />
-      <main className="mx-auto max-w-7xl space-y-5 p-4 sm:p-8">
+      <main className="app-page space-y-5">
         <section data-tour="admin-user-list" className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center gap-3">
             <span className="grid size-11 place-items-center rounded-xl bg-blue-100 text-blue-600 dark:bg-blue-950">
@@ -273,7 +274,7 @@ export default function AdminUsersPage({
                             item.status === "clearing"
                           }
                           onClick={() => onView(item)}
-                          aria-label={`สวมสิทธิ์ ${item.displayName}`}
+                          aria-label={`ดู ${item.displayName}`}
                           className="shrink-0 rounded-lg border border-blue-200 p-2 text-blue-700 disabled:opacity-40 dark:border-blue-900 dark:text-blue-300"
                         >
                           <Eye size={17} />
@@ -368,7 +369,7 @@ export default function AdminUsersPage({
                               onClick={() => onView(item)}
                               className="mr-2 inline-flex items-center gap-1.5 rounded-lg border border-blue-200 px-3 py-2 font-semibold text-blue-700 disabled:opacity-40 dark:border-blue-900 dark:text-blue-300"
                             >
-                              <Eye size={15} /> สวมสิทธิ์
+                              <Eye size={15} /> ดู
                             </button>
                             <button
                               disabled={

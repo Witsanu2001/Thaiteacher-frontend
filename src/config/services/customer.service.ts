@@ -2,6 +2,7 @@ import axios from "axios";
 import type { User } from "firebase/auth";
 import { onValue, ref } from "firebase/database";
 import { realtimeDb } from "../firebase";
+import { retainedSupportMessages } from "../../shared/funtion/supportRetention";
 
 const API_URL = import.meta.env.VITE_API_URL ?? "";
 
@@ -38,7 +39,7 @@ async function request<T>(user: User, method: "GET" | "POST", path: string, data
   return response.data;
 }
 
-export const listSupportMessages = (user: User) => request<SupportMessage[]>(user, "GET", "/messages");
+export const listSupportMessages = async (user: User) => retainedSupportMessages(await request<SupportMessage[]>(user, "GET", "/messages"));
 
 type MessageListener = (messages: SupportMessage[]) => void;
 type MessageStream = { listeners: Set<MessageListener>; errors: Set<() => void>; close: () => void; running: boolean; pending: boolean; messages?: SupportMessage[] };
@@ -84,7 +85,14 @@ export function subscribeSupportMessages(user: User, listener: MessageListener, 
           void refresh();
         }, error => { console.error("Realtime support messages unavailable", error); fallback(); })
       : (fallback(), () => undefined);
-    current.close = () => { unsubscribe(); window.removeEventListener("focus", onFocus); };
+    const expiryTimer = window.setInterval(() => {
+      if (!current.messages) return;
+      const kept = retainedSupportMessages(current.messages);
+      if (kept.length === current.messages.length) return;
+      current.messages = kept;
+      current.listeners.forEach(callback => callback(kept));
+    }, 60_000);
+    current.close = () => { unsubscribe(); window.clearInterval(expiryTimer); window.removeEventListener("focus", onFocus); };
   }
   stream.listeners.add(listener);
   if (onError) stream.errors.add(onError);

@@ -10,8 +10,8 @@ import {
   Printer,
   Trash2,
 } from "lucide-react";
-import DailyReportExport from "./DailyReportExport";
-import FinanceBackupPanel from "./FinanceBackupPanel";
+import DailyReportExport from "./components/DailyReportExport";
+import FinanceBackupPanel from "./components/FinanceBackupPanel";
 import type { DailyReport } from "../../shared/funtion/types";
 import {
   loadReportExports,

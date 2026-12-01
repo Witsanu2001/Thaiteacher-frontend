@@ -1,3 +1,4 @@
+import { useFeedbackState } from "../../shared/funtion/useFeedbackState";
 import {
   useEffect,
   useRef,
@@ -75,7 +76,7 @@ export default function ContactPage({
   const [online, setOnline] = useState(false);
   const [loading, setLoading] = useState(!demo);
   const [sending, setSending] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useFeedbackState("error");
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -106,7 +107,7 @@ export default function ContactPage({
       disconnect();
       unsubscribePresence();
     };
-  }, [user, demo]);
+  }, [user, demo, setError]);
   useEffect(() => {
     if (listRef.current)
       listRef.current.scrollTop = listRef.current.scrollHeight;
@@ -207,6 +208,7 @@ export default function ContactPage({
             {demo ? "ตัวอย่าง" : online ? "ออนไลน์" : "ออฟไลน์"}
           </span>
         </div>
+        <p className="border-b border-slate-100 px-4 py-2 text-xs text-slate-500 dark:border-slate-800 sm:px-6">เก็บประวัติการสนทนาย้อนหลัง 3 วัน ข้อความและไฟล์แนบที่หมดอายุจะถูกลบอัตโนมัติ</p>
         <div
           ref={listRef}
           className="min-h-0 flex-1 space-y-4 overflow-y-auto bg-gradient-to-b from-sky-50/50 via-white to-white px-4 py-5 dark:from-slate-950/40 dark:via-slate-900 dark:to-slate-900 sm:px-6"

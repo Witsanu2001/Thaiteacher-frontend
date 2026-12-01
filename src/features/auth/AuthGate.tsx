@@ -1,3 +1,4 @@
+import { useFeedbackState } from "../../shared/funtion/useFeedbackState";
 import { signInWithGoogle } from "./signInWithGoogle";
 import { clearApiReadCache } from "../../shared/funtion/apiRequestCache";
 import BrandLogo from "../../shared/components/BrandLogo";
@@ -37,7 +38,7 @@ import {
   updateProfile,
   type UserProfile,
 } from "../../config/services/users.service";
-import { legalVersion, privacySections, termsIntroduction, termsSections } from "../../shared/legalContent";
+import { legalVersion, privacySections, termsIntroduction, termsSections } from "../../shared/const/legalContent";
 import DemoApp from "./DemoApp";
 import PaymentPage from "../../modules/payments/PaymentPage";
 
@@ -164,10 +165,10 @@ export default function AuthGate({
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useFeedbackState("error");
   const [missingAdminClaim, setMissingAdminClaim] = useState(false);
   const [legalAccepted, setLegalAccepted] = useState<boolean | null>(null);
-  const [legalError, setLegalError] = useState("");
+  const [legalError, setLegalError] = useFeedbackState("error");
   const [acceptTermsChecked, setAcceptTermsChecked] = useState(false);
   const [privacyChecked, setPrivacyChecked] = useState(false);
   const [legalStep, setLegalStep] = useState<1 | 2>(1);
@@ -189,7 +190,7 @@ export default function AuthGate({
       console.error("Google redirect sign-in failed", authError);
       setError("เข้าสู่ระบบด้วย Google ไม่สำเร็จ กรุณาลองอีกครั้ง หากยังไม่สำเร็จให้เปิดเว็บใน Safari โดยตรง");
     });
-  }, []);
+  }, [setError]);
 
   useEffect(() => {
     let authRequestId = 0;
@@ -280,7 +281,7 @@ export default function AuthGate({
       authRequestId++;
       unsubscribeAuth();
     };
-  }, []);
+  }, [setError, setLegalError]);
 
   useEffect(() => {
     if (!user) return;
@@ -342,7 +343,7 @@ export default function AuthGate({
       .then(result => { if (active) { setLegalAccepted(result.accepted); setLegalError(""); } })
       .catch(() => { if (active) setLegalError("ตรวจสอบการยอมรับข้อตกลงไม่สำเร็จ กรุณาลองใหม่"); });
     return () => { active = false; };
-  }, [user, profile, legalAccepted]);
+  }, [user, profile, legalAccepted, setLegalError]);
 
   const confirmLegal = async () => {
     if (!user || !acceptTermsChecked || !privacyChecked) return;

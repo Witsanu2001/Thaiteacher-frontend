@@ -1,4 +1,13 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useFeedbackToast } from "../../shared/funtion/useFeedbackState";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
 import {
   Bot,
   Loader2,
@@ -12,7 +21,11 @@ import {
   Paperclip,
   X,
 } from "lucide-react";
-import { prepareAiAttachment } from "./prepareAiAttachment";
+import { prepareAiAttachment } from "./const/prepareAiAttachment";
+
+const AiDocumentComposer = lazy(
+  () => import("./components/AiDocumentComposer"),
+);
 
 type ChatMessage = {
   id: string;
@@ -63,18 +76,41 @@ const welcomeMessage = (): ChatMessage =>
 const chatStorageKey = (key: string) => `thaiteacher-ai-chat:${key}`;
 const nextSixAM = (now = Date.now()) => {
   const bangkok = new Date(now + 7 * 60 * 60 * 1000);
-  return Date.UTC(bangkok.getUTCFullYear(), bangkok.getUTCMonth(), bangkok.getUTCDate() + (bangkok.getUTCHours() >= 6 ? 1 : 0), 6) - 7 * 60 * 60 * 1000;
+  return (
+    Date.UTC(
+      bangkok.getUTCFullYear(),
+      bangkok.getUTCMonth(),
+      bangkok.getUTCDate() + (bangkok.getUTCHours() >= 6 ? 1 : 0),
+      6,
+    ) -
+    7 * 60 * 60 * 1000
+  );
 };
 const loadMessages = (key?: string): ChatMessage[] => {
   if (!key) return [welcomeMessage()];
   try {
-    const saved = JSON.parse(localStorage.getItem(chatStorageKey(key)) || "null") as { expiresAt?: number; messages?: ChatMessage[] } | null;
-    if (saved?.expiresAt && saved.expiresAt > Date.now() && Array.isArray(saved.messages)) {
-      const valid = saved.messages.filter((item) => item && (item.role === "user" || item.role === "assistant") && typeof item.text === "string" && typeof item.id === "string" && typeof item.time === "string");
+    const saved = JSON.parse(
+      localStorage.getItem(chatStorageKey(key)) || "null",
+    ) as { expiresAt?: number; messages?: ChatMessage[] } | null;
+    if (
+      saved?.expiresAt &&
+      saved.expiresAt > Date.now() &&
+      Array.isArray(saved.messages)
+    ) {
+      const valid = saved.messages.filter(
+        (item) =>
+          item &&
+          (item.role === "user" || item.role === "assistant") &&
+          typeof item.text === "string" &&
+          typeof item.id === "string" &&
+          typeof item.time === "string",
+      );
       if (valid.length) return valid.slice(-100);
     }
     localStorage.removeItem(chatStorageKey(key));
-  } catch { /* Storage can be unavailable in private browsing. */ }
+  } catch {
+    /* Storage can be unavailable in private browsing. */
+  }
   return [welcomeMessage()];
 };
 
@@ -101,8 +137,10 @@ function getFriendlyError(status: number): string {
 
 const aiErrorMessages: Record<string, string> = {
   ai_plan_required: "ผู้ช่วย AI ใช้ได้เฉพาะแพ็กเกจฟรีตลอดชีพและ supperAdmin",
-  gemini_key_or_permission: "คีย์ Gemini หรือสิทธิ์เรียก API ไม่ถูกต้อง กรุณาตรวจการตั้งค่า AI service",
-  gemini_model_unavailable: "โมเดล Gemini ที่ตั้งค่าไว้ใช้งานไม่ได้ กรุณาตรวจ GEMINI_MODEL",
+  gemini_key_or_permission:
+    "คีย์ Gemini หรือสิทธิ์เรียก API ไม่ถูกต้อง กรุณาตรวจการตั้งค่า AI service",
+  gemini_model_unavailable:
+    "โมเดล Gemini ที่ตั้งค่าไว้ใช้งานไม่ได้ กรุณาตรวจ GEMINI_MODEL",
   gemini_quota_exceeded: "โควตา Gemini เต็มแล้ว กรุณาลองใหม่ภายหลัง",
   gemini_temporarily_unavailable: "Gemini ขัดข้องชั่วคราว กรุณาลองใหม่อีกครั้ง",
   gemini_bad_request: "Gemini ไม่รับคำขอนี้ กรุณาลองถามใหม่",
@@ -115,10 +153,14 @@ export default function ChatGiminiAIPage({
   viewAsUid,
   storageKey,
 }: ChatGiminiAIPageProps) {
-  const [messages, setMessages] = useState<ChatMessage[]>(() => loadMessages(storageKey));
+  const [messages, setMessages] = useState<ChatMessage[]>(() =>
+    loadMessages(storageKey),
+  );
   const [draft, setDraft] = useState("");
+  const [documentOpen, setDocumentOpen] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useFeedbackToast(error, "error");
   const [failedText, setFailedText] = useState<string | null>(null);
   const [attachment, setAttachment] = useState<File | null>(null);
 
@@ -129,30 +171,46 @@ export default function ChatGiminiAIPage({
   const sendingRef = useRef(false);
 
   useEffect(() => {
-    if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
+    if (listRef.current)
+      listRef.current.scrollTop = listRef.current.scrollHeight;
   }, [messages, isSending, error]);
 
   useEffect(() => {
     if (!storageKey) return;
     try {
-      localStorage.setItem(chatStorageKey(storageKey), JSON.stringify({ expiresAt: nextSixAM(), messages: messages.slice(-100) }));
-    } catch { /* The chat still works when storage is full or blocked. */ }
+      localStorage.setItem(
+        chatStorageKey(storageKey),
+        JSON.stringify({
+          expiresAt: nextSixAM(),
+          messages: messages.slice(-100),
+        }),
+      );
+    } catch {
+      /* The chat still works when storage is full or blocked. */
+    }
   }, [messages, storageKey]);
 
   useEffect(() => {
     if (!storageKey) return;
-    const timer = window.setTimeout(() => {
-      controllerRef.current?.abort();
-      controllerRef.current = null;
-      sendingRef.current = false;
-      setIsSending(false);
-      setMessages([welcomeMessage()]);
-      setDraft("");
-      setAttachment(null);
-      setError(null);
-      setFailedText(null);
-      try { localStorage.removeItem(chatStorageKey(storageKey)); } catch { /* Ignore storage errors. */ }
-    }, Math.max(0, nextSixAM() - Date.now()));
+    const timer = window.setTimeout(
+      () => {
+        controllerRef.current?.abort();
+        controllerRef.current = null;
+        sendingRef.current = false;
+        setIsSending(false);
+        setMessages([welcomeMessage()]);
+        setDraft("");
+        setAttachment(null);
+        setError(null);
+        setFailedText(null);
+        try {
+          localStorage.removeItem(chatStorageKey(storageKey));
+        } catch {
+          /* Ignore storage errors. */
+        }
+      },
+      Math.max(0, nextSixAM() - Date.now()),
+    );
     return () => window.clearTimeout(timer);
   }, [storageKey]);
 
@@ -162,10 +220,17 @@ export default function ChatGiminiAIPage({
     };
   }, []);
 
-  const requestReply = async (text: string, appendUser: boolean, file: File | null = attachment) => {
+  const requestReply = async (
+    text: string,
+    appendUser: boolean,
+    file: File | null = attachment,
+  ) => {
     if (!aiEnabled || sendingRef.current || !text.trim()) return;
 
-    const history = messages.slice(1).slice(-8).map(({ role, text: previous }) => ({ role, text: previous }));
+    const history = messages
+      .slice(1)
+      .slice(-8)
+      .map(({ role, text: previous }) => ({ role, text: previous }));
 
     const controller = new AbortController();
     controllerRef.current = controller;
@@ -175,13 +240,18 @@ export default function ChatGiminiAIPage({
     setFailedText(null);
 
     if (appendUser) {
-      setMessages((current) => [...current, makeMessage("user", file ? `${text}\n📎 ${file.name}` : text)]);
+      setMessages((current) => [
+        ...current,
+        makeMessage("user", file ? `${text}\n📎 ${file.name}` : text),
+      ]);
     }
 
     try {
       const accessToken = getAccessToken ? await getAccessToken() : null;
       if (controller.signal.aborted) return;
-      const preparedAttachment = file ? await prepareAiAttachment(file) : undefined;
+      const preparedAttachment = file
+        ? await prepareAiAttachment(file)
+        : undefined;
 
       const headers: Record<string, string> = {
         "Content-Type": "application/json; charset=utf-8",
@@ -201,8 +271,13 @@ export default function ChatGiminiAIPage({
       });
 
       if (!response.ok) {
-        const payload = await response.json().catch(() => null) as { error?: string } | null;
-        throw new Error((payload?.error && aiErrorMessages[payload.error]) || getFriendlyError(response.status));
+        const payload = (await response.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(
+          (payload?.error && aiErrorMessages[payload.error]) ||
+            getFriendlyError(response.status),
+        );
       }
 
       const data: ChatApiResponse = await response.json();
@@ -211,7 +286,10 @@ export default function ChatGiminiAIPage({
       }
 
       if (!controller.signal.aborted) {
-        setMessages((current) => [...current, makeMessage("assistant", data.reply!)]);
+        setMessages((current) => [
+          ...current,
+          makeMessage("assistant", data.reply!),
+        ]);
         setAttachment(null);
         if (fileRef.current) fileRef.current.value = "";
       }
@@ -249,7 +327,11 @@ export default function ChatGiminiAIPage({
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     // Enter sends; Shift+Enter inserts a newline. During IME composition,
     // Enter confirms the composed word without sending.
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+    if (
+      event.key === "Enter" &&
+      !event.shiftKey &&
+      !event.nativeEvent.isComposing
+    ) {
       event.preventDefault();
       send();
     }
@@ -289,6 +371,15 @@ export default function ChatGiminiAIPage({
         </span>
         <button
           type="button"
+          disabled={!aiEnabled || isSending}
+          onClick={() => setDocumentOpen(true)}
+          className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-violet-700 px-3 text-sm font-semibold text-white disabled:opacity-40"
+        >
+          <WandSparkles size={17} />
+          ร่างเอกสาร
+        </button>
+        <button
+          type="button"
           onClick={startNewChat}
           className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 px-3 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
         >
@@ -322,7 +413,9 @@ export default function ChatGiminiAIPage({
                   <Bot size={19} />
                 </span>
               )}
-              <div className={`max-w-[85%] sm:max-w-[75%] ${message.role === "user" ? "text-right" : ""}`}>
+              <div
+                className={`max-w-[85%] sm:max-w-[75%] ${message.role === "user" ? "text-right" : ""}`}
+              >
                 <div
                   className={`inline-block rounded-2xl px-4 py-3 text-left text-sm leading-6 ${
                     message.role === "user"
@@ -330,9 +423,13 @@ export default function ChatGiminiAIPage({
                       : "rounded-bl-md border border-slate-200 bg-white text-slate-700 shadow-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                   }`}
                 >
-                  <p className="whitespace-pre-wrap break-words">{message.text}</p>
+                  <p className="whitespace-pre-wrap break-words">
+                    {message.text}
+                  </p>
                 </div>
-                <p className="mt-1 px-1 text-[11px] text-slate-400">{message.time}</p>
+                <p className="mt-1 px-1 text-[11px] text-slate-400">
+                  {message.time}
+                </p>
               </div>
               {message.role === "user" && (
                 <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-blue-100 text-sm font-semibold text-blue-700 dark:bg-blue-950 dark:text-blue-300">
@@ -355,7 +452,10 @@ export default function ChatGiminiAIPage({
           )}
 
           {error && (
-            <div role="alert" className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/30 dark:text-red-200">
+            <div
+              role="alert"
+              className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/30 dark:text-red-200"
+            >
               <AlertCircle size={18} className="shrink-0" />
               <span className="flex-1">{error}</span>
               {failedText && (
@@ -398,20 +498,55 @@ export default function ChatGiminiAIPage({
       </div>
 
       <div className="border-t border-slate-100 bg-white px-4 py-4 dark:border-slate-800 dark:bg-slate-900 sm:px-6">
-        {attachment && <div className="mx-auto mb-2 flex max-w-3xl items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-800 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-200">
-          <Paperclip size={15} /><span className="min-w-0 flex-1 truncate">{attachment.name} · {(attachment.size / 1024 / 1024).toFixed(2)} MB</span>
-          <button type="button" aria-label="เอาไฟล์แนบออก" onClick={() => { setAttachment(null); if (fileRef.current) fileRef.current.value = ""; }}><X size={16} /></button>
-        </div>}
+        {attachment && (
+          <div className="mx-auto mb-2 flex max-w-3xl items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-800 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-200">
+            <Paperclip size={15} />
+            <span className="min-w-0 flex-1 truncate">
+              {attachment.name} · {(attachment.size / 1024 / 1024).toFixed(2)}{" "}
+              MB
+            </span>
+            <button
+              type="button"
+              aria-label="เอาไฟล์แนบออก"
+              onClick={() => {
+                setAttachment(null);
+                if (fileRef.current) fileRef.current.value = "";
+              }}
+            >
+              <X size={16} />
+            </button>
+          </div>
+        )}
         <form
           onSubmit={send}
           className="mx-auto flex max-w-3xl items-end gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-2 shadow-inner focus-within:border-violet-300 focus-within:ring-2 focus-within:ring-violet-100 dark:border-slate-700 dark:bg-slate-800 dark:focus-within:border-violet-800 dark:focus-within:ring-violet-950"
         >
-          <input ref={fileRef} type="file" className="hidden" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.csv,.xlsx,.xls" onChange={(event) => {
-            const file = event.target.files?.[0] || null;
-            if (file && file.size > 8 * 1024 * 1024) { setError("ไฟล์แนบต้องมีขนาดไม่เกิน 8 MB"); event.target.value = ""; return; }
-            setError(null); setAttachment(file);
-          }} />
-          <button type="button" aria-label="แนบไฟล์" title="แนบ PDF รูปภาพ หรือ Excel" disabled={!aiEnabled || isSending} onClick={() => fileRef.current?.click()} className="mb-1 grid size-10 shrink-0 place-items-center rounded-xl text-slate-500 hover:bg-blue-50 hover:text-blue-700 disabled:opacity-40 dark:hover:bg-slate-700"><Paperclip size={19} /></button>
+          <input
+            ref={fileRef}
+            type="file"
+            className="hidden"
+            accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.csv,.xlsx,.xls"
+            onChange={(event) => {
+              const file = event.target.files?.[0] || null;
+              if (file && file.size > 8 * 1024 * 1024) {
+                setError("ไฟล์แนบต้องมีขนาดไม่เกิน 8 MB");
+                event.target.value = "";
+                return;
+              }
+              setError(null);
+              setAttachment(file);
+            }}
+          />
+          <button
+            type="button"
+            aria-label="แนบไฟล์"
+            title="แนบ PDF รูปภาพ หรือ Excel"
+            disabled={!aiEnabled || isSending}
+            onClick={() => fileRef.current?.click()}
+            className="mb-1 grid size-10 shrink-0 place-items-center rounded-xl text-slate-500 hover:bg-blue-50 hover:text-blue-700 disabled:opacity-40 dark:hover:bg-slate-700"
+          >
+            <Paperclip size={19} />
+          </button>
           <textarea
             data-tour="ai-compose"
             ref={inputRef}
@@ -420,7 +555,11 @@ export default function ChatGiminiAIPage({
             onKeyDown={onKeyDown}
             rows={1}
             aria-label="พิมพ์ข้อความ"
-            placeholder={aiEnabled ? "พิมพ์คำถามของคุณ..." : "สำหรับแพ็กเกจฟรีตลอดชีพและ supperAdmin"}
+            placeholder={
+              aiEnabled
+                ? "พิมพ์คำถามของคุณ..."
+                : "สำหรับแพ็กเกจฟรีตลอดชีพและ supperAdmin"
+            }
             disabled={!aiEnabled || isSending}
             maxLength={4000}
             className="max-h-32 min-h-11 flex-1 resize-y bg-transparent px-1 py-2.5 text-sm text-slate-800 outline-none placeholder:text-slate-400 disabled:cursor-not-allowed dark:text-slate-100"
@@ -431,10 +570,36 @@ export default function ChatGiminiAIPage({
             aria-label="ส่งข้อความ"
             className="grid size-11 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-violet-600 to-blue-600 text-white shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0"
           >
-            {isSending ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}
+            {isSending ? (
+              <Loader2 size={18} className="animate-spin" />
+            ) : (
+              <Send size={18} />
+            )}
           </button>
         </form>
       </div>
+      {documentOpen && (
+        <Suspense
+          fallback={
+            <p
+              role="status"
+              className="fixed inset-0 z-[160] grid place-items-center bg-slate-950/60 text-white"
+            >
+              กำลังเปิดหน้าร่างเอกสาร…
+            </p>
+          }
+        >
+          <AiDocumentComposer
+            key={`${storageKey || "anonymous"}:${viewAsUid || "self"}`}
+            endpoint={endpoint}
+            getAccessToken={getAccessToken}
+            storageKey={storageKey}
+            viewAsUid={viewAsUid}
+            aiEnabled={aiEnabled}
+            onClose={() => setDocumentOpen(false)}
+          />
+        </Suspense>
+      )}
     </section>
   );
 }

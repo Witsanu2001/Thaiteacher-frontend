@@ -1,3 +1,4 @@
+import { useFeedbackState } from "../../shared/funtion/useFeedbackState";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { User } from "firebase/auth";
 import { MessageCircle, Paperclip, SendHorizontal, UsersRound } from "lucide-react";
@@ -5,7 +6,7 @@ import AdminHeader from "../../shared/components/AdminHeader";
 import { downloadSupportAttachment, listConversationMessages, listSupportConversations, markConversationMessageRead, replyToConversation, subscribeSupportSignal, type SupportConversation, type SupportMessage } from "../../config/services/customer.service";
 import { connectStaffPresence, subscribeAllUserPresence, subscribeUserPresence } from "../../config/services/supportPresence.service";
 import { listUsers, type UserProfile } from "../../config/services/users.service";
-import BroadcastSupportMessageDialog from "./BroadcastSupportMessageDialog";
+import BroadcastSupportMessageDialog from "./components/BroadcastSupportMessageDialog";
 
 const timeText = (date?: string) => date ? new Intl.DateTimeFormat("th-TH", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" }).format(new Date(date)) : "";
 
@@ -13,7 +14,7 @@ export default function AdminSupportPage({ user, onMenu, dark, onToggleDark }: {
   const [conversations, setConversations] = useState<SupportConversation[]>([]);
   const [profiles, setProfiles] = useState<Record<string, UserProfile>>({});
   const [profilesLoading, setProfilesLoading] = useState(true);
-  const [profilesError, setProfilesError] = useState("");
+  const [profilesError, setProfilesError] = useFeedbackState("error");
   const [selected, setSelected] = useState("");
   const [messages, setMessages] = useState<SupportMessage[]>([]);
   const [draft, setDraft] = useState("");
@@ -21,13 +22,13 @@ export default function AdminSupportPage({ user, onMenu, dark, onToggleDark }: {
   const [onlineUsers, setOnlineUsers] = useState<Set<string>>(new Set());
   const [sending, setSending] = useState(false);
   const [broadcastOpen, setBroadcastOpen] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useFeedbackState("error");
   const listRef = useRef<HTMLDivElement>(null);
 
   const refreshList = useCallback(async () => {
     try { setConversations(await listSupportConversations(user)); setError(""); }
     catch { setError("โหลดรายการแชทไม่สำเร็จ กรุณาตรวจสอบบริการลูกค้า"); }
-  }, [user]);
+  }, [setError, user]);
   const refreshSelected = useCallback(async () => {
     if (!selected) return;
     try {
@@ -35,7 +36,7 @@ export default function AdminSupportPage({ user, onMenu, dark, onToggleDark }: {
       setMessages(items);
       await Promise.allSettled(items.filter(item => item.senderRole === "user" && !item.readAt).map(item => markConversationMessageRead(user, selected, item.id)));
     } catch { setError("โหลดข้อความไม่สำเร็จ"); }
-  }, [user, selected]);
+  }, [selected, user, setError]);
   useEffect(() => {
     const unsubscribe = subscribeSupportSignal("admin", () => { void refreshList(); });
     void listUsers(user)
@@ -48,7 +49,7 @@ export default function AdminSupportPage({ user, onMenu, dark, onToggleDark }: {
     const disconnect = connectStaffPresence(user);
     const unsubscribePresence = subscribeAllUserPresence(setOnlineUsers);
     return () => { unsubscribe(); disconnect(); unsubscribePresence(); };
-  }, [user, refreshList]);
+  }, [user, refreshList, setProfilesError]);
   useEffect(() => selected ? subscribeSupportSignal(`conversations/${selected}`, () => { void refreshSelected(); }) : undefined, [selected, refreshSelected]);
   useEffect(() => selected ? subscribeUserPresence(selected, setOnline) : undefined, [selected]);
   useEffect(() => { if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight; }, [messages]);
@@ -68,7 +69,7 @@ export default function AdminSupportPage({ user, onMenu, dark, onToggleDark }: {
 
   return <div className="flex h-dvh min-h-0 flex-col bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100">
     <AdminHeader title="บริการลูกค้า" onMenu={onMenu} dark={dark} onToggleDark={onToggleDark} />
-    <main className="flex min-h-0 flex-1 flex-col gap-3 p-3 sm:p-5 lg:flex-row">
+    <main className="app-page flex min-h-0 flex-1 flex-col gap-3 lg:flex-row">
       <aside data-tour="admin-support-list" className="flex max-h-56 shrink-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 lg:max-h-none lg:w-80">
         <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-3 py-3 dark:border-slate-800">
           <div className="min-w-0 font-semibold">

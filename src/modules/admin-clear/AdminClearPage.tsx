@@ -1,9 +1,10 @@
+import { useFeedbackState } from "../../shared/funtion/useFeedbackState";
 import { useEffect, useMemo, useState } from "react";
 import type { User } from "firebase/auth";
 import { Search, Trash2 } from "lucide-react";
 import { listUsers, type UserProfile } from "../../config/services/users.service";
 import AdminHeader from "../../shared/components/AdminHeader";
-import UserClearDialog from "./UserClearDialog";
+import UserClearDialog from "./components/UserClearDialog";
 
 export default function AdminClearPage({ user, onMenu, dark, onToggleDark }: {
   user: User;
@@ -13,7 +14,7 @@ export default function AdminClearPage({ user, onMenu, dark, onToggleDark }: {
 }) {
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [error, setError] = useFeedbackState("error");
   const [query, setQuery] = useState("");
   const [target, setTarget] = useState<UserProfile | null>(null);
 
@@ -23,7 +24,7 @@ export default function AdminClearPage({ user, onMenu, dark, onToggleDark }: {
       .catch(() => { if (active) setError("โหลดรายชื่อผู้ใช้ไม่สำเร็จ กรุณาตรวจสิทธิ์ supperAdmin และ users-service"); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [user]);
+  }, [setError, user]);
 
   const candidates = useMemo(() => users.filter(item => item.uid !== user.uid), [users, user.uid]);
   const visible = useMemo(() => candidates.filter(item => `${item.displayName} ${item.email} ${item.schoolName}`.toLocaleLowerCase().includes(query.toLocaleLowerCase().trim())), [candidates, query]);
@@ -34,7 +35,7 @@ export default function AdminClearPage({ user, onMenu, dark, onToggleDark }: {
 
   return <div className="min-h-screen bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100">
     <AdminHeader title="ลบบัญชีผู้ใช้" onMenu={onMenu} dark={dark} onToggleDark={onToggleDark} />
-    <main className="mx-auto max-w-6xl space-y-5 p-4 sm:p-8">
+    <main className="app-page space-y-5">
       <section data-tour="admin-clear-warning" className="rounded-2xl border border-rose-200 bg-white p-5 dark:border-rose-900 dark:bg-slate-900">
         <div className="flex items-center gap-3"><span className="grid size-11 place-items-center rounded-xl bg-rose-50 text-rose-600 dark:bg-rose-950"><Trash2 size={21} /></span><div><h2 className="font-semibold">เลือกบัญชีที่ต้องการลบถาวร</h2><p className="text-sm text-slate-500">ตรวจจำนวนรายงาน เอกสาร แชท และไฟล์ก่อนยืนยันลบ</p></div></div>
         <label className="mt-5 flex items-center gap-2 rounded-xl border border-slate-200 px-3 dark:border-slate-700"><Search size={18} className="text-slate-400" /><input value={query} onChange={event => setQuery(event.target.value)} placeholder="ค้นหาชื่อ อีเมล หรือโรงเรียน" className="w-full bg-transparent py-3 text-sm outline-none" /></label>

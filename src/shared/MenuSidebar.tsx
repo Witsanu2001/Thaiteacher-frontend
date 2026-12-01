@@ -179,7 +179,7 @@ function Menu({
         <nav className="min-h-0 w-full flex-1 space-y-1 overflow-x-hidden overflow-y-auto">
           {isSupperAdmin && viewingUserName && (
             <p className="px-3 pt-3 text-[11px] font-semibold text-blue-600 dark:text-blue-300">
-              กำลังสวมสิทธิ์ {viewingUserName}
+              กำลังดู{viewingUserName}
             </p>
           )}
 

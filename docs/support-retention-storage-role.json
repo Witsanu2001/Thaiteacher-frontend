@@ -1,0 +1,6 @@
+{
+  "title": "ThaiTeacher support attachment cleanup",
+  "description": "List object metadata and delete expired support attachments. Application restricts deletions to support-attachments/.",
+  "stage": "GA",
+  "includedPermissions": ["storage.objects.list", "storage.objects.delete"]
+}

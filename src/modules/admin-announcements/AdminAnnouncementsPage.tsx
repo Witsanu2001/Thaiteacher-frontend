@@ -1,3 +1,4 @@
+import { useFeedbackState } from "../../shared/funtion/useFeedbackState";
 import { useRef, useState } from "react";
 import type { User } from "firebase/auth";
 import {
@@ -30,8 +31,8 @@ export default function AdminAnnouncementsPage({
   const [brief, setBrief] = useState("");
   const [body, setBody] = useState("");
   const [aiBusy, setAiBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  const [error, setError] = useFeedbackState("error");
+  const [success, setSuccess] = useFeedbackState("success");
   const [sending, setSending] = useState(false);
   const pendingPublish = useRef<{ id: string; title: string; body: string } | null>(null);
 
@@ -122,8 +123,8 @@ export default function AdminAnnouncementsPage({
         dark={dark}
         onToggleDark={onToggleDark}
       />
-      <main className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-5 lg:p-6">
-        <div className="mx-auto max-w-7xl space-y-5">
+      <main className="app-page min-h-0 flex-1 overflow-y-auto">
+        <div className="w-full min-w-0 space-y-5">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <p className="text-sm font-semibold text-blue-700 dark:text-blue-300">

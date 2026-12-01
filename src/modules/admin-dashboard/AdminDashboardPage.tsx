@@ -1,3 +1,4 @@
+import { useFeedbackState } from "../../shared/funtion/useFeedbackState";
 import { useEffect, useMemo, useState } from "react";
 import type { User } from "firebase/auth";
 import {
@@ -15,7 +16,7 @@ import {
   type UserProfile,
 } from "../../config/services/users.service";
 import AdminHeader from "../../shared/components/AdminHeader";
-import WebsiteVisitorsPanel from "./WebsiteVisitorsPanel";
+import WebsiteVisitorsPanel from "./components/WebsiteVisitorsPanel";
 
 type Period = "day" | "week" | "month";
 const periods: { value: Period; label: string; detail: string }[] = [
@@ -99,7 +100,7 @@ export default function AdminDashboardPage({
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [analytics, setAnalytics] = useState<AdminAnalytics | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [error, setError] = useFeedbackState("error");
   const [period, setPeriod] = useState<Period>("day");
   const [search, setSearch] = useState("");
   useEffect(() => {
@@ -119,7 +120,7 @@ export default function AdminDashboardPage({
     return () => {
       mounted = false;
     };
-  }, [user]);
+  }, [setError, user]);
 
   const members = useMemo(
     () =>
@@ -168,12 +169,9 @@ export default function AdminDashboardPage({
         dark={dark}
         onToggleDark={onToggleDark}
       />
-      <main className="mx-auto max-w-7xl space-y-6 p-4 sm:p-8">
+      <main className="app-page space-y-6">
         <WebsiteVisitorsPanel user={user} />
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-300">
-            ThaiTeacher · ภาพรวมระบบ
-          </p>
           <h2 className="mt-1 text-2xl font-bold sm:text-3xl">
             การใช้งานของลูกค้า
           </h2>
@@ -186,7 +184,10 @@ export default function AdminDashboardPage({
             {error}
           </div>
         )}
-        <div data-tour="admin-dashboard-summary" className="grid gap-4 sm:grid-cols-2">
+        <div
+          data-tour="admin-dashboard-summary"
+          className="grid gap-4 sm:grid-cols-2"
+        >
           <section className="rounded-2xl border border-sky-200 bg-gradient-to-br from-white to-sky-50 p-5 shadow-sm dark:border-sky-900 dark:from-slate-900 dark:to-sky-950/40">
             <span className="grid size-11 place-items-center rounded-xl bg-sky-100 text-sky-700 dark:bg-sky-900 dark:text-sky-300">
               <Clock3 size={22} />
@@ -312,10 +313,6 @@ export default function AdminDashboardPage({
                 <Database size={20} className="text-blue-600" />
                 <h3 className="text-lg font-bold">Firestore · อ่าน เขียน ลบ</h3>
               </div>
-              <p className="mt-1 text-xs text-slate-500">
-                ตัวเลขจาก Google Cloud Monitoring อาจช้าประมาณ 4 นาที ·
-                รอบสิทธิฟรีรีเซ็ตตามเวลาแปซิฟิก
-              </p>
             </div>
             <a
               href="https://console.firebase.google.com/project/thaiteacher-app/firestore/usage"
@@ -354,11 +351,6 @@ export default function AdminDashboardPage({
                   color="bg-violet-500"
                 />
               </div>
-              <p className="text-xs text-slate-500">
-                ตัวเลขนี้เป็นประมาณการจาก Monitoring
-                อาจต่ำกว่ายอดที่เรียกเก็บจริง · เปอร์เซ็นต์เทียบสิทธิฟรีของ
-                Firestore Standard และไม่ใช่ขีดจำกัดเมื่อเปิดการเรียกเก็บเงิน
-              </p>
             </>
           ) : (
             <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
@@ -368,10 +360,6 @@ export default function AdminDashboardPage({
             </div>
           )}
         </section>
-        <p className="text-xs text-slate-400">
-          สถิติการเข้าใช้งานเริ่มนับจากวันที่เปิดระบบติดตามนี้
-          ไม่มีข้อมูลย้อนหลังจากก่อนหน้า
-        </p>
       </main>
     </div>
   );

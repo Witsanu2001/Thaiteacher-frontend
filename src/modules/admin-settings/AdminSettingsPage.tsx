@@ -1,3 +1,4 @@
+import { useFeedbackState } from "../../shared/funtion/useFeedbackState";
 import { useEffect, useState } from "react";
 import type { User } from "firebase/auth";
 import { Clock3, Loader2, Save, ShieldCheck } from "lucide-react";
@@ -8,6 +9,7 @@ import {
 } from "../../config/services/system.service";
 import AdminHeader from "../../shared/components/AdminHeader";
 import { setPublicTrialDays } from "../../shared/funtion/useTrialDays";
+import DeploymentPanel from "./components/DeploymentPanel";
 export default function AdminSettingsPage({
   user,
   onMenu,
@@ -24,8 +26,8 @@ export default function AdminSettingsPage({
     [price, setPrice] = useState("99"),
     [loading, setLoading] = useState(true),
     [saving, setSaving] = useState(false),
-    [error, setError] = useState(""),
-    [success, setSuccess] = useState("");
+    [error, setError] = useFeedbackState("error"),
+    [success, setSuccess] = useFeedbackState("success");
   useEffect(() => {
     let active = true;
     void getSystemSettings(user)
@@ -45,7 +47,7 @@ export default function AdminSettingsPage({
     return () => {
       active = false;
     };
-  }, [user]);
+  }, [setError, user]);
   const save = async () => {
     const value = Number(days);
     if (!Number.isInteger(value) || value < 1 || value > 365) {
@@ -78,7 +80,7 @@ export default function AdminSettingsPage({
         dark={dark}
         onToggleDark={onToggleDark}
       />
-      <main className="mx-auto max-w-4xl p-4 sm:p-8">
+      <main className="app-page">
         {loading ? (
           <div
             role="status"
@@ -173,6 +175,7 @@ export default function AdminSettingsPage({
             </form>
           </section>
         )}
+        <DeploymentPanel user={user} />
       </main>
     </div>
   );

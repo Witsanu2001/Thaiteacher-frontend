@@ -1,6 +1,15 @@
+/* eslint-disable react-hooks/set-state-in-effect */
+import { useFeedbackState } from "../../shared/funtion/useFeedbackState";
 import { useFinanceReadOnly } from "../../shared/FinanceAccess";
 import { scopedStorage } from "../../shared/funtion/scopedStorage";
-import { Fragment, useCallback, useEffect, useState } from "react";
+import {
+  Fragment,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useState,
+} from "react";
 import axios from "axios";
 import type { User } from "firebase/auth";
 import { Outlet, useLocation } from "react-router-dom";
@@ -30,8 +39,8 @@ import {
 import { readDailyWorkbook } from "../../shared/funtion/readDailyWorkbook";
 import ThaiDatePicker from "../../shared/components/ThaiDatePicker";
 import { thaiDate } from "../../shared/funtion/thaiDate";
-import DailyReportExport from "../exports/DailyReportExport";
-import { FinancePageProvider } from "./FinancePageContext";
+import DailyReportExport from "../exports/components/DailyReportExport";
+import { FinancePageProvider } from "./components/FinancePageContext";
 import Header from "../../shared/Header";
 import AnimatedNumber from "../../shared/components/AnimatedNumber";
 import {
@@ -46,7 +55,13 @@ import type {
   FinanceSchool as School,
 } from "../../shared/funtion/types";
 import { money } from "../../shared/funtion/money";
+import { budgetActivityTime } from "./const/budgetHistory";
+import { budgetTransactionLink } from "./const/budgetTransactionLink";
+import { Link } from "react-router-dom";
 import { pageFromPath } from "../../shared/menu";
+const ReportPreviewChoice = lazy(
+  () => import("../report-form/components/ReportPreviewChoice"),
+);
 const exampleRows: Row[] = [
   { name: "เงินงบประมาณ", level: 0, group: true },
   { name: "เงินรายได้แผ่นดิน", level: 0 },
@@ -65,7 +80,12 @@ const exampleRows: Row[] = [
 const tourRows: Row[] = exampleRows.map((row) => ({
   ...row,
   cash: row.name === "เงินรายได้สถานศึกษา" ? 4000 : 0,
-  bank: row.name === "เงินอุดหนุนค่าใช้จ่ายรายหัว" ? 10000 : row.name === "เงินอุดหนุนโครงการอาหารกลางวัน" ? 16000 : 0,
+  bank:
+    row.name === "เงินอุดหนุนค่าใช้จ่ายรายหัว"
+      ? 10000
+      : row.name === "เงินอุดหนุนโครงการอาหารกลางวัน"
+        ? 16000
+        : 0,
 }));
 const input =
   "w-full rounded-lg border border-slate-300 bg-white p-3 text-base text-slate-800 dark:border-slate-600 dark:bg-slate-800 dark:text-white";
@@ -106,19 +126,21 @@ export default function SchoolFinancePage({
   const { pathname } = useLocation();
   const active = pageFromPath(pathname);
   const readOnly = useFinanceReadOnly();
-  const loadReports = useCallback(
-    () => {
-      if (demo) return Promise.resolve(loadDemoReports());
-      if (!user) return Promise.reject(new Error("ต้องเข้าสู่ระบบก่อนอ่านรายงาน"));
-      return loadBudgetReports(user, viewAsUid);
-    },
-    [demo, user, viewAsUid],
-  );
+  const loadReports = useCallback(() => {
+    if (demo) return Promise.resolve(loadDemoReports());
+    if (!user)
+      return Promise.reject(new Error("ต้องเข้าสู่ระบบก่อนอ่านรายงาน"));
+    return loadBudgetReports(user, viewAsUid);
+  }, [demo, user, viewAsUid]);
   const saveReports = useCallback(
     (reports: Report[]) => {
-      if (readOnly) return Promise.reject(new Error("แพ็กเกจหมดอายุ ดูข้อมูลได้อย่างเดียว"));
+      if (readOnly)
+        return Promise.reject(
+          new Error("แพ็กเกจหมดอายุ ดูข้อมูลได้อย่างเดียว"),
+        );
       if (demo) return Promise.resolve(saveDemoReports(reports));
-      if (!user) return Promise.reject(new Error("ต้องเข้าสู่ระบบก่อนบันทึกรายงาน"));
+      if (!user)
+        return Promise.reject(new Error("ต้องเข้าสู่ระบบก่อนบันทึกรายงาน"));
       return saveBudgetReports(user, reports, viewAsUid);
     },
     [demo, user, viewAsUid, readOnly],
@@ -163,20 +185,24 @@ export default function SchoolFinancePage({
   const [name, setName] = useState(""),
     [reportDate, setReportDate] = useState(today()),
     [rows, setRows] = useState<Row[]>([]),
-    [error, setError] = useState("");
+    [error, setError] = useFeedbackState("error");
   const [importMessage, setImportMessage] = useState("");
   const [pendingImport, setPendingImport] = useState<Awaited<
     ReturnType<typeof readDailyWorkbook>
   > | null>(null);
   const [importing, setImporting] = useState(false);
   const [reportLoading, setReportLoading] = useState(true);
-  const [syncError, setSyncError] = useState("");
+  const [syncError, setSyncError] = useFeedbackState("error");
   const [savingReport, setSavingReport] = useState(false);
   const [tourActive, setTourActive] = useState(false);
   const [selectedDay, setSelectedDay] = useState("");
   const [carryOpen, setCarryOpen] = useState(false);
-  const [carryError, setCarryError] = useState("");
+  const [carryError, setCarryError] = useFeedbackState("error");
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewChoiceOpen, setPreviewChoiceOpen] = useState(false);
+  useEffect(() => {
+    setPreviewChoiceOpen(false);
+  }, [pathname]);
   const [cellEdit, setCellEdit] = useState<{
     index: number;
     field: "cash" | "bank" | "government" | "note";
@@ -186,7 +212,7 @@ export default function SchoolFinancePage({
   >("add");
   const [amountInput, setAmountInput] = useState("");
   const [noteInput, setNoteInput] = useState("");
-  const [cellError, setCellError] = useState("");
+  const [cellError, setCellError] = useFeedbackState("error");
   useEffect(() => {
     const onTour = (event: Event) => {
       const detail = (event as CustomEvent<{ active: boolean }>).detail;
@@ -196,6 +222,7 @@ export default function SchoolFinancePage({
         setCellEdit(null);
         setOpen(false);
         setPreviewOpen(false);
+        setPreviewChoiceOpen(false);
       }
     };
     window.addEventListener("thaiteacher:tour-active", onTour);
@@ -268,7 +295,7 @@ export default function SchoolFinancePage({
     return () => {
       cancelled = true;
     };
-  }, [initialSchoolName, loadReports, saveReports, readOnly]);
+  }, [initialSchoolName, loadReports, saveReports, readOnly, setSyncError]);
   useEffect(() => {
     let active = true;
     const refresh = async () => {
@@ -276,15 +303,27 @@ export default function SchoolFinancePage({
         const updated = await loadReports();
         if (!active) return;
         setSchools((current) => {
-          const next = current.map((item) => item.name === initialSchoolName ? { ...item, reports: updated } : item);
+          const next = current.map((item) =>
+            item.name === initialSchoolName
+              ? { ...item, reports: updated }
+              : item,
+          );
           cacheSchools(next);
           return next;
         });
-      } catch { if (active) setSyncError("อัปเดตรายงานหลังบันทึกสัญญาไม่สำเร็จ กรุณาโหลดหน้าใหม่"); }
+      } catch {
+        if (active)
+          setSyncError(
+            "อัปเดตรายงานหลังบันทึกสัญญาไม่สำเร็จ กรุณาโหลดหน้าใหม่",
+          );
+      }
     };
     window.addEventListener("finance-report-changed", refresh);
-    return () => { active = false; window.removeEventListener("finance-report-changed", refresh); };
-  }, [initialSchoolName, loadReports]);
+    return () => {
+      active = false;
+      window.removeEventListener("finance-report-changed", refresh);
+    };
+  }, [initialSchoolName, loadReports, setSyncError]);
   const school = schools[schoolIndex];
   useEffect(() => {
     if (school?.name)
@@ -296,8 +335,17 @@ export default function SchoolFinancePage({
   const actualYearReports = (school?.reports || [])
     .filter((item) => fiscalYearOf(item.date) === selectedFiscalYear)
     .sort((a, b) => a.date.localeCompare(b.date));
-  const tourReport: Report = { date: currentFiscalYear() === selectedFiscalYear ? today() : firstDayOfFiscalYear(selectedFiscalYear), rows: tourRows };
-  const yearReports = tourActive && actualYearReports.length === 0 ? [tourReport] : actualYearReports;
+  const tourReport: Report = {
+    date:
+      currentFiscalYear() === selectedFiscalYear
+        ? today()
+        : firstDayOfFiscalYear(selectedFiscalYear),
+    rows: tourRows,
+  };
+  const yearReports =
+    tourActive && actualYearReports.length === 0
+      ? [tourReport]
+      : actualYearReports;
   const fiscalYears = [
     ...new Set([
       selectedFiscalYear,
@@ -414,7 +462,12 @@ export default function SchoolFinancePage({
       setRows(updatedRows);
       setCellEdit(null);
     } catch (error) {
-      setCellError(reportSaveError(error, "บันทึกขึ้นระบบไม่ได้ กรุณาตรวจสอบการเชื่อมต่อแล้วลองใหม่"));
+      setCellError(
+        reportSaveError(
+          error,
+          "บันทึกขึ้นระบบไม่ได้ กรุณาตรวจสอบการเชื่อมต่อแล้วลองใหม่",
+        ),
+      );
     } finally {
       setSavingReport(false);
     }
@@ -424,7 +477,9 @@ export default function SchoolFinancePage({
     (currentFiscalYear() === selectedFiscalYear
       ? today()
       : firstDayOfFiscalYear(selectedFiscalYear));
-  const carrySource = (tourActive && !school?.reports.length ? [tourReport] : school?.reports || [])
+  const carrySource = (
+    tourActive && !school?.reports.length ? [tourReport] : school?.reports || []
+  )
     .filter((r) => r.date < carryTarget)
     .at(-1);
   const carryExists = school?.reports.some((r) => r.date === carryTarget);
@@ -475,7 +530,12 @@ export default function SchoolFinancePage({
       setSelectedFiscalYear(fiscalYearOf(carryTarget));
       setCarryOpen(false);
     } catch (error) {
-      setCarryError(reportSaveError(error, "บันทึกยอดยกมาขึ้นระบบไม่ได้ กรุณาตรวจสอบการเชื่อมต่อ"));
+      setCarryError(
+        reportSaveError(
+          error,
+          "บันทึกยอดยกมาขึ้นระบบไม่ได้ กรุณาตรวจสอบการเชื่อมต่อ",
+        ),
+      );
     } finally {
       setSavingReport(false);
     }
@@ -542,7 +602,12 @@ export default function SchoolFinancePage({
         `บันทึกและตรวจสอบรายงาน ${imported.reports.length} วันบนระบบแล้ว${imported.skipped.length ? ` · ข้าม ${imported.skipped.length} ชีตที่ไม่ตรงรูปแบบ` : ""}`,
       );
     } catch (error) {
-      setImportMessage(reportSaveError(error, error instanceof Error ? error.message : "นำเข้า Excel ไม่สำเร็จ"));
+      setImportMessage(
+        reportSaveError(
+          error,
+          error instanceof Error ? error.message : "นำเข้า Excel ไม่สำเร็จ",
+        ),
+      );
     } finally {
       setImporting(false);
     }
@@ -589,7 +654,8 @@ export default function SchoolFinancePage({
   };
   useEffect(() => {
     const showStep = (event: Event) => {
-      const detail = (event as CustomEvent<{ path: string; target?: string }>).detail;
+      const detail = (event as CustomEvent<{ path: string; target?: string }>)
+        .detail;
       if (detail?.path !== "/finance/school-finance") return;
       setCarryOpen(false);
       setCellEdit(null);
@@ -669,7 +735,12 @@ export default function SchoolFinancePage({
       setSelectedFiscalYear(fiscalYearOf(reportDate));
       setOpen(false);
     } catch (error) {
-      setError(reportSaveError(error, "บันทึกขึ้นระบบไม่ได้ กรุณาตรวจสอบการเชื่อมต่อแล้วลองใหม่"));
+      setError(
+        reportSaveError(
+          error,
+          "บันทึกขึ้นระบบไม่ได้ กรุณาตรวจสอบการเชื่อมต่อแล้วลองใหม่",
+        ),
+      );
     } finally {
       setSavingReport(false);
     }
@@ -733,7 +804,10 @@ export default function SchoolFinancePage({
       setDate(carryBalance ? firstDate : "");
       return undefined;
     } catch (error) {
-      return reportSaveError(error, "เปิดปีงบประมาณไม่สำเร็จ กรุณาตรวจสอบการเชื่อมต่อระบบ");
+      return reportSaveError(
+        error,
+        "เปิดปีงบประมาณไม่สำเร็จ กรุณาตรวจสอบการเชื่อมต่อระบบ",
+      );
     }
   };
   if (reportLoading)
@@ -743,7 +817,9 @@ export default function SchoolFinancePage({
       </div>
     );
   return (
-    <div className={`flex min-h-0 flex-col overflow-hidden bg-gradient-to-br from-slate-50 via-blue-50/30 to-cyan-50/40 text-slate-800 dark:from-slate-950 dark:via-slate-950 dark:to-blue-950/20 dark:text-slate-100 print:h-auto print:overflow-visible print:bg-white print:text-black ${demo ? "h-[calc(100dvh-3.5rem)]" : "h-dvh"}`}>
+    <div
+      className={`flex min-h-0 flex-col overflow-hidden bg-gradient-to-br from-slate-50 via-blue-50/30 to-cyan-50/40 text-slate-800 dark:from-slate-950 dark:via-slate-950 dark:to-blue-950/20 dark:text-slate-100 print:h-auto print:overflow-visible print:bg-white print:text-black ${demo ? "h-[calc(100dvh-3.5rem)]" : "h-dvh"}`}
+    >
       <Header
         demo={demo}
         onLogin={onLogin}
@@ -761,15 +837,25 @@ export default function SchoolFinancePage({
         }}
         onCreateFiscalYear={createFiscalYear}
       />
-      <main className={`mx-auto min-h-0 w-full flex-1 overscroll-contain print:hidden ${pathname.endsWith("/contact") || pathname.endsWith("/gimini-ai") ? "flex max-w-none flex-col overflow-hidden p-2 sm:p-4" : "max-w-[1360px] space-y-7 overflow-y-auto p-4 sm:p-8 lg:px-10 lg:pb-10 lg:pt-6"}`}>
-        {tourActive && <p role="status" className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-sm font-semibold text-blue-800 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-200">กำลังสอนการใช้งาน · รายการตัวอย่างในหน้าที่ไม่มีข้อมูลจะแสดงชั่วคราวและไม่ถูกบันทึก</p>}
+      <main
+        className={`app-page min-h-0 flex-1 overscroll-contain print:hidden ${pathname.endsWith("/contact") || pathname.endsWith("/gimini-ai") ? "flex flex-col overflow-hidden" : "space-y-5 overflow-y-auto"}`}
+      >
+        {tourActive && (
+          <p
+            role="status"
+            className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-sm font-semibold text-blue-800 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-200"
+          >
+            กำลังสอนการใช้งาน ·
+            รายการตัวอย่างในหน้าที่ไม่มีข้อมูลจะแสดงชั่วคราวและไม่ถูกบันทึก
+          </p>
+        )}
         {viewAsUid && (
           <div
             role="status"
             className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-100"
           >
             <span>
-              <strong>กำลังสวมสิทธิ์ {school?.name}</strong> ·
+              <strong>กำลังดู {school?.name}</strong> ·
               การแก้ไขจะบันทึกในบัญชีผู้ใช้นี้
             </span>
             <button
@@ -796,7 +882,10 @@ export default function SchoolFinancePage({
             fiscalYear: selectedFiscalYear,
             report,
             yearReports,
-            allReports: tourActive && !school?.reports.length ? [tourReport] : school?.reports || [],
+            allReports:
+              tourActive && !school?.reports.length
+                ? [tourReport]
+                : school?.reports || [],
             user,
             viewAsUid,
             demo,
@@ -817,309 +906,399 @@ export default function SchoolFinancePage({
             onNavigate,
             overview: (
               <>
-        {!report ? (
-          <section data-tour="empty-report" className="rounded-2xl border border-dashed border-slate-300 p-10 text-center dark:border-slate-700">
-            <span className="mx-auto mb-5 grid size-16 place-items-center rounded-2xl bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-300">
-              <GraduationCap size={32} />
-            </span>
-            <h2 className="text-xl font-medium">
-              {school
-                ? `ยังไม่มีรายงานปีงบประมาณ ${selectedFiscalYear}`
-                : "เริ่มต้นข้อมูลของโรงเรียน"}
-            </h2>
-            <p className="mt-3 text-slate-500">
-              {school
-                ? "สร้างรายงานวันแรกของปีนี้จากแบบฟอร์มโรงเรียน แล้วกรอกยอดตั้งต้น"
-                : "เพิ่มชื่อโรงเรียน ประเภทเงิน และยอดคงเหลือครั้งแรก"}
-            </p>
-            <button
-              title={readOnly ? "แพ็กเกจหมดอายุ" : undefined} disabled={readOnly} onClick={() => begin(school ? "balance" : "template")}
-              className="mt-6 rounded-lg bg-blue-700 px-5 py-3 text-white"
-            >
-              {school ? "สร้างรายงานปีนี้" : "สร้างแบบฟอร์มของโรงเรียน"}
-            </button>
-          </section>
-        ) : (
-          <>
-            <section
-              data-tour="overview-cards"
-              aria-label="สรุปยอดเงินคงเหลือ"
-              className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
-            >
-                {[
-                  {
-                    label: "เงินคงเหลือรวม",
-                    amount: totals.cash + totals.bank + totals.government,
-                    Icon: Wallet,
-                    tone: "border-blue-200 bg-gradient-to-br from-blue-50 via-white to-cyan-50 dark:border-blue-900 dark:from-blue-950 dark:via-slate-900 dark:to-cyan-950",
-                    badge:
-                      "bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-200",
-                    line: "bg-blue-500",
-                  },
-                  {
-                    label: "เงินสด",
-                    amount: totals.cash,
-                    Icon: Banknote,
-                    tone: "border-teal-200 bg-gradient-to-br from-teal-50 via-white to-emerald-50 dark:border-teal-900 dark:from-teal-950 dark:via-slate-900 dark:to-emerald-950",
-                    badge:
-                      "bg-teal-100 text-teal-700 dark:bg-teal-900 dark:text-teal-200",
-                    line: "bg-teal-500",
-                  },
-                  {
-                    label: "เงินฝากธนาคาร",
-                    amount: totals.bank,
-                    Icon: Landmark,
-                    tone: "border-violet-200 bg-gradient-to-br from-violet-50 via-white to-blue-50 dark:border-violet-900 dark:from-violet-950 dark:via-slate-900 dark:to-blue-950",
-                    badge:
-                      "bg-violet-100 text-violet-700 dark:bg-violet-900 dark:text-violet-200",
-                    line: "bg-violet-500",
-                  },
-                  {
-                    label: "เงินฝากส่วนราชการผู้เบิก",
-                    amount: totals.government,
-                    Icon: Building2,
-                    tone: "border-amber-200 bg-gradient-to-br from-amber-50 via-white to-orange-50 dark:border-amber-900 dark:from-amber-950 dark:via-slate-900 dark:to-orange-950",
-                    badge:
-                      "bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-200",
-                    line: "bg-amber-500",
-                  },
-                ].map(({ label, amount, Icon, tone, badge, line }) => (
-                  <article
-                    key={label}
-                    className={`group relative min-w-0 overflow-hidden rounded-2xl border p-5 shadow-sm motion-safe:transition-all motion-safe:duration-300 motion-safe:hover:-translate-y-1 hover:shadow-lg hover:shadow-blue-900/10 dark:hover:shadow-blue-950/30 ${tone}`}
+                {!report ? (
+                  <section
+                    data-tour="empty-report"
+                    className="rounded-2xl border border-dashed border-slate-300 p-10 text-center dark:border-slate-700"
                   >
-                    <div
-                      aria-hidden="true"
-                      className={`absolute -right-9 -top-9 size-32 rounded-full opacity-30 blur-2xl ${line}`}
-                    />
-                    <div className="relative flex items-start justify-between gap-3">
-                      <p className="min-h-10 text-sm font-medium leading-5 text-slate-600 dark:text-slate-300">
-                        {label}
-                      </p>
-                      <span
-                        className={`grid size-11 shrink-0 place-items-center rounded-xl motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:rotate-6 motion-safe:group-hover:scale-110 ${badge}`}
-                      >
-                        <Icon size={22} strokeWidth={1.8} />
-                      </span>
-                    </div>
-                    <strong className="relative mt-4 block break-words text-[clamp(1.35rem,2vw,1.85rem)] font-bold tracking-tight tabular-nums">
-                      ฿ <AnimatedNumber value={amount} format={money} />
-                    </strong>
-                    <div className="relative mt-5 flex items-center gap-2 border-t border-slate-200/70 pt-3 text-xs text-slate-500 dark:border-slate-700/70 dark:text-slate-400">
-                      <span className={`size-1.5 rounded-full ${line}`} /> ณ
-                      วันที่ {thaiDate(report.date)}
-                    </div>
-                  </article>
-                ))}
-            </section>
-              <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm shadow-blue-100/50 dark:border-slate-800 dark:bg-slate-900 dark:shadow-none">
-              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
-                <div>
-                  <h2 className="text-lg font-semibold">
-                    รายงานเงินคงเหลือประจำวัน
-                  </h2>
-                  <p className="text-sm text-slate-500">
-                    ยอดคงเหลือประจำวันที่ {thaiDate(report.date)}
-                    {previousReport &&
-                      ` · เคลื่อนไหว ${movementCount} รายการจาก ${thaiDate(previousReport.date)}`}
-                  </p>
-                </div>
-                <div className="grid w-full grid-cols-2 items-end gap-2 sm:flex sm:w-auto sm:flex-wrap">
-                  <label data-tour="report-date" className="col-span-2 grid gap-1 text-sm font-medium sm:col-span-1">
-                    <ThaiDatePicker
-                      value={report.date}
-                      availableDates={yearReports.map((r) => r.date)}
-                      onChange={(selected) => {
-                        setDate(selected);
-                        setImportMessage("");
-                      }}
-                    />
-                  </label>
-                  <button
-                    data-tour="edit-form"
-                    title={readOnly ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน" : undefined} disabled={readOnly} onClick={() => begin("template")}
-                    className="inline-flex h-12 min-w-40 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium motion-safe:transition-all hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-sm dark:border-slate-700 dark:bg-slate-900"
-                  >
-                    <Pencil size={16} />
-                    แก้ไขฟอร์ม
-                  </button>
-                  <button
-                    data-tour="add-day"
-                    title={readOnly ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน" : undefined} disabled={readOnly} onClick={openCarryForward}
-                    className="h-12 min-w-40 rounded-xl border border-blue-600 px-4 text-sm font-medium text-blue-700 motion-safe:transition-all hover:-translate-y-0.5 hover:bg-blue-50 hover:shadow-sm dark:text-blue-300 dark:hover:bg-blue-950"
-                  >
-                    + เพิ่มวันใหม่
-                  </button>
-                  <button
-                    data-tour="report-preview"
-                    type="button"
-                    onClick={() => setPreviewOpen(true)}
-                    className="inline-flex h-12 min-w-40 items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 text-sm font-medium text-white shadow-sm motion-safe:transition-all hover:-translate-y-0.5 hover:bg-blue-800"
-                  >
-                    <Eye size={18} />
-                    Preview
-                  </button>
-                </div>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[850px] border-collapse text-left text-sm tabular-nums">
-                  <thead className="bg-slate-50 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                    <tr>
+                    <span className="mx-auto mb-5 grid size-16 place-items-center rounded-2xl bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-300">
+                      <GraduationCap size={32} />
+                    </span>
+                    <h2 className="text-xl font-medium">
+                      {school
+                        ? `ยังไม่มีรายงานปีงบประมาณ ${selectedFiscalYear}`
+                        : "เริ่มต้นข้อมูลของโรงเรียน"}
+                    </h2>
+                    <p className="mt-3 text-slate-500">
+                      {school
+                        ? "สร้างรายงานวันแรกของปีนี้จากแบบฟอร์มโรงเรียน แล้วกรอกยอดตั้งต้น"
+                        : "เพิ่มชื่อโรงเรียน ประเภทเงิน และยอดคงเหลือครั้งแรก"}
+                    </p>
+                    <button
+                      title={readOnly ? "แพ็กเกจหมดอายุ" : undefined}
+                      disabled={readOnly}
+                      onClick={() => begin(school ? "balance" : "template")}
+                      className="mt-6 rounded-lg bg-blue-700 px-5 py-3 text-white"
+                    >
+                      {school ? "สร้างรายงานปีนี้" : "สร้างแบบฟอร์มของโรงเรียน"}
+                    </button>
+                  </section>
+                ) : (
+                  <>
+                    <section
+                      data-tour="overview-cards"
+                      aria-label="สรุปยอดเงินคงเหลือ"
+                      className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+                    >
                       {[
-                        "ประเภทเงิน",
-                        "เงินสด",
-                        "เงินฝากธนาคาร",
-                        "เงินฝากส่วนราชการผู้เบิก",
-                        "รวม",
-                        "หมายเหตุ",
-                      ].map((label, index) => (
-                        <th
+                        {
+                          label: "เงินคงเหลือรวม",
+                          amount: totals.cash + totals.bank + totals.government,
+                          Icon: Wallet,
+                          tone: "border-blue-200 bg-gradient-to-br from-blue-50 via-white to-cyan-50 dark:border-blue-900 dark:from-blue-950 dark:via-slate-900 dark:to-cyan-950",
+                          badge:
+                            "bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-200",
+                          line: "bg-blue-500",
+                        },
+                        {
+                          label: "เงินสด",
+                          amount: totals.cash,
+                          Icon: Banknote,
+                          tone: "border-teal-200 bg-gradient-to-br from-teal-50 via-white to-emerald-50 dark:border-teal-900 dark:from-teal-950 dark:via-slate-900 dark:to-emerald-950",
+                          badge:
+                            "bg-teal-100 text-teal-700 dark:bg-teal-900 dark:text-teal-200",
+                          line: "bg-teal-500",
+                        },
+                        {
+                          label: "เงินฝากธนาคาร",
+                          amount: totals.bank,
+                          Icon: Landmark,
+                          tone: "border-violet-200 bg-gradient-to-br from-violet-50 via-white to-blue-50 dark:border-violet-900 dark:from-violet-950 dark:via-slate-900 dark:to-blue-950",
+                          badge:
+                            "bg-violet-100 text-violet-700 dark:bg-violet-900 dark:text-violet-200",
+                          line: "bg-violet-500",
+                        },
+                        {
+                          label: "เงินฝากส่วนราชการผู้เบิก",
+                          amount: totals.government,
+                          Icon: Building2,
+                          tone: "border-amber-200 bg-gradient-to-br from-amber-50 via-white to-orange-50 dark:border-amber-900 dark:from-amber-950 dark:via-slate-900 dark:to-orange-950",
+                          badge:
+                            "bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-200",
+                          line: "bg-amber-500",
+                        },
+                      ].map(({ label, amount, Icon, tone, badge, line }) => (
+                        <article
                           key={label}
-                          scope="col"
-                          className={`px-5 py-3 font-semibold ${index > 0 && index < 5 ? "text-right" : ""}`}
+                          className={`group relative min-w-0 overflow-hidden rounded-2xl border p-5 shadow-sm motion-safe:transition-all motion-safe:duration-300 motion-safe:hover:-translate-y-1 hover:shadow-lg hover:shadow-blue-900/10 dark:hover:shadow-blue-950/30 ${tone}`}
                         >
-                          {label}
-                        </th>
+                          <div
+                            aria-hidden="true"
+                            className={`absolute -right-9 -top-9 size-32 rounded-full opacity-30 blur-2xl ${line}`}
+                          />
+                          <div className="relative flex items-start justify-between gap-3">
+                            <p className="min-h-10 text-sm font-medium leading-5 text-slate-600 dark:text-slate-300">
+                              {label}
+                            </p>
+                            <span
+                              className={`grid size-11 shrink-0 place-items-center rounded-xl motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:rotate-6 motion-safe:group-hover:scale-110 ${badge}`}
+                            >
+                              <Icon size={22} strokeWidth={1.8} />
+                            </span>
+                          </div>
+                          <strong className="relative mt-4 block break-words text-[clamp(1.35rem,2vw,1.85rem)] font-bold tracking-tight tabular-nums">
+                            ฿ <AnimatedNumber value={amount} format={money} />
+                          </strong>
+                          <div className="relative mt-5 flex items-center gap-2 border-t border-slate-200/70 pt-3 text-xs text-slate-500 dark:border-slate-700/70 dark:text-slate-400">
+                            <span className={`size-1.5 rounded-full ${line}`} />{" "}
+                            ณ วันที่ {thaiDate(report.date)}
+                          </div>
+                        </article>
                       ))}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {[report].map((day) => {
-                      const amounts = day.rows.reduce(
-                        (sum, row) => ({
-                          cash: sum.cash + (row.group ? 0 : row.cash),
-                          bank: sum.bank + (row.group ? 0 : row.bank),
-                          government:
-                            sum.government + (row.group ? 0 : row.government),
-                        }),
-                        { cash: 0, bank: 0, government: 0 },
-                      );
-                      return (
-                        <Fragment key={day.date}>
-                          {day.rows.map((row, i) => {
-                            const deltas = (
-                              ["cash", "bank", "government"] as const
-                            ).map((field) => movement(row, i, field));
-                            const changed = deltas.some((delta) => delta !== 0);
-                            const totalDelta = deltas.reduce(
-                              (sum, delta) => sum + delta,
-                              0,
-                            );
-                            return (
-                              <tr
-                                key={`${day.date}-${i}`}
-                                className={`transition-colors duration-200 ${
-                                  changed
-                                    ? "bg-amber-50/60 hover:bg-amber-100/70 dark:bg-amber-950/20 dark:hover:bg-amber-950/35"
-                                    : "hover:bg-blue-50/70 dark:hover:bg-slate-800/60"
-                                }`}
-                              >
+                    </section>
+                    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm shadow-blue-100/50 dark:border-slate-800 dark:bg-slate-900 dark:shadow-none">
+                      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+                        <div>
+                          <h2 className="text-lg font-semibold">
+                            รายงานเงินคงเหลือประจำวัน
+                          </h2>
+                          <p className="text-sm text-slate-500">
+                            ยอดคงเหลือประจำวันที่ {thaiDate(report.date)}
+                            {previousReport &&
+                              ` · เคลื่อนไหว ${movementCount} รายการจาก ${thaiDate(previousReport.date)}`}
+                          </p>
+                        </div>
+                        <div className="grid w-full grid-cols-2 items-end gap-2 sm:flex sm:w-auto sm:flex-wrap">
+                          <label
+                            data-tour="report-date"
+                            className="col-span-2 grid gap-1 text-sm font-medium sm:col-span-1"
+                          >
+                            <ThaiDatePicker
+                              value={report.date}
+                              availableDates={yearReports.map((r) => r.date)}
+                              onChange={(selected) => {
+                                setDate(selected);
+                                setImportMessage("");
+                              }}
+                            />
+                          </label>
+                          <button
+                            data-tour="edit-form"
+                            title={
+                              readOnly
+                                ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน"
+                                : undefined
+                            }
+                            disabled={readOnly}
+                            onClick={() => begin("template")}
+                            className="inline-flex h-12 min-w-40 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium motion-safe:transition-all hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-sm dark:border-slate-700 dark:bg-slate-900"
+                          >
+                            <Pencil size={16} />
+                            แก้ไขฟอร์ม
+                          </button>
+                          <button
+                            data-tour="add-day"
+                            title={
+                              readOnly
+                                ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน"
+                                : undefined
+                            }
+                            disabled={readOnly}
+                            onClick={openCarryForward}
+                            className="h-12 min-w-40 rounded-xl border border-blue-600 px-4 text-sm font-medium text-blue-700 motion-safe:transition-all hover:-translate-y-0.5 hover:bg-blue-50 hover:shadow-sm dark:text-blue-300 dark:hover:bg-blue-950"
+                          >
+                            + เพิ่มวันใหม่
+                          </button>
+                          <button
+                            data-tour="report-preview"
+                            type="button"
+                            onClick={() => setPreviewChoiceOpen(true)}
+                            className="inline-flex h-12 min-w-40 items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 text-sm font-medium text-white shadow-sm motion-safe:transition-all hover:-translate-y-0.5 hover:bg-blue-800"
+                          >
+                            <Eye size={18} />
+                            Preview
+                          </button>
+                        </div>
+                      </div>
+                      <div className="overflow-x-auto">
+                        <table className="w-full min-w-[1200px] border-collapse text-left text-sm tabular-nums">
+                          <thead className="bg-slate-50 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                            <tr>
+                              {[
+                                "ประเภทเงิน",
+                                "เงินสด",
+                                "เงินฝากธนาคาร",
+                                "เงินฝากส่วนราชการผู้เบิก",
+                                "รวม",
+                                "หมายเหตุ",
+                                "ผู้ทำรายการ",
+                                "ประวัติ",
+                              ].map((label, index) => (
                                 <th
-                                  scope="row"
-                                  className={`px-5 py-4 ${row.group ? "font-bold text-blue-700 dark:text-blue-300" : "font-medium"}`}
+                                  key={label}
+                                  scope="col"
+                                  className={`px-5 py-3 font-semibold ${index > 0 && index < 5 ? "text-right" : ""}`}
                                 >
-                                  <span
-                                    className="block"
-                                    style={{
-                                      paddingLeft: `${(row.level ?? 0) * 20}px`,
-                                    }}
-                                  >
-                                    {row.name}
-                                  </span>
+                                  {label}
                                 </th>
-                                {(["cash", "bank", "government"] as const).map(
-                                  (field) => {
-                                    const delta = movement(row, i, field);
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                            {[report].map((day) => {
+                              const amounts = day.rows.reduce(
+                                (sum, row) => ({
+                                  cash: sum.cash + (row.group ? 0 : row.cash),
+                                  bank: sum.bank + (row.group ? 0 : row.bank),
+                                  government:
+                                    sum.government +
+                                    (row.group ? 0 : row.government),
+                                }),
+                                { cash: 0, bank: 0, government: 0 },
+                              );
+                              return (
+                                <Fragment key={day.date}>
+                                  {day.rows.map((row, i) => {
+                                    const deltas = (
+                                      ["cash", "bank", "government"] as const
+                                    ).map((field) => movement(row, i, field));
+                                    const changed = deltas.some(
+                                      (delta) => delta !== 0,
+                                    );
+                                    const transactionLink =
+                                      budgetTransactionLink(row, day.date);
+                                    const totalDelta = deltas.reduce(
+                                      (sum, delta) => sum + delta,
+                                      0,
+                                    );
                                     return (
-                                      <td
-                                        key={field}
-                                        className="px-3 py-2 text-right"
+                                      <tr
+                                        key={`${day.date}-${i}`}
+                                        className={`transition-colors duration-200 ${
+                                          changed
+                                            ? "bg-amber-50/60 hover:bg-amber-100/70 dark:bg-amber-950/20 dark:hover:bg-amber-950/35"
+                                            : "hover:bg-blue-50/70 dark:hover:bg-slate-800/60"
+                                        }`}
                                       >
-                                        <div className="flex flex-col items-end gap-1">
-                                          {row.group ? (
-                                            null
-                                          ) : (
-                                            <button
-                                              data-tour="balance-cell"
-                                              type="button"
-                                              title={readOnly ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน" : undefined} disabled={readOnly} onClick={() => openCell(i, field)}
-                                              aria-label={`แก้ไข ${field} ${row.name}`}
-                                              className="min-w-28 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-right font-medium text-blue-800 hover:border-blue-500 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-200"
+                                        <th
+                                          scope="row"
+                                          className={`px-5 py-4 ${row.group ? "font-bold text-blue-700 dark:text-blue-300" : "font-medium"}`}
+                                        >
+                                          <span
+                                            className="block"
+                                            style={{
+                                              paddingLeft: `${(row.level ?? 0) * 20}px`,
+                                            }}
+                                          >
+                                            {row.name}
+                                          </span>
+                                        </th>
+                                        {(
+                                          [
+                                            "cash",
+                                            "bank",
+                                            "government",
+                                          ] as const
+                                        ).map((field) => {
+                                          const delta = movement(row, i, field);
+                                          return (
+                                            <td
+                                              key={field}
+                                              className="px-3 py-2 text-right"
                                             >
-                                              {money(row[field])}
-                                            </button>
-                                          )}
-                                          {delta !== 0 && (
+                                              <div className="flex flex-col items-end gap-1">
+                                                {row.group ? null : (
+                                                  <button
+                                                    data-tour="balance-cell"
+                                                    type="button"
+                                                    title={
+                                                      readOnly
+                                                        ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน"
+                                                        : undefined
+                                                    }
+                                                    disabled={readOnly}
+                                                    onClick={() =>
+                                                      openCell(i, field)
+                                                    }
+                                                    aria-label={`แก้ไข ${field} ${row.name}`}
+                                                    className="min-w-28 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-right font-medium text-blue-800 hover:border-blue-500 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-200"
+                                                  >
+                                                    {money(row[field])}
+                                                  </button>
+                                                )}
+                                                {delta !== 0 && (
+                                                  <span
+                                                    className={`text-xs font-semibold ${delta > 0 ? "text-emerald-700 dark:text-emerald-300" : "text-rose-700 dark:text-rose-300"}`}
+                                                  >
+                                                    {delta > 0 ? "▲" : "▼"}{" "}
+                                                    {money(Math.abs(delta))}
+                                                  </span>
+                                                )}
+                                              </div>
+                                            </td>
+                                          );
+                                        })}
+                                        <td className="px-5 py-4 text-right font-semibold">
+                                          {row.group
+                                            ? null
+                                            : money(
+                                                row.cash +
+                                                  row.bank +
+                                                  row.government,
+                                              )}
+                                          {totalDelta !== 0 && (
                                             <span
-                                              className={`text-xs font-semibold ${delta > 0 ? "text-emerald-700 dark:text-emerald-300" : "text-rose-700 dark:text-rose-300"}`}
+                                              className={`block text-xs ${totalDelta > 0 ? "text-emerald-700 dark:text-emerald-300" : "text-rose-700 dark:text-rose-300"}`}
                                             >
-                                              {delta > 0 ? "▲" : "▼"}{" "}
-                                              {money(Math.abs(delta))}
+                                              {totalDelta > 0 ? "▲" : "▼"}{" "}
+                                              {money(Math.abs(totalDelta))}
                                             </span>
                                           )}
-                                        </div>
-                                      </td>
+                                        </td>
+                                        <td className="px-3 py-2 text-slate-500">
+                                          {row.group ? null : (
+                                            <button
+                                              type="button"
+                                              title={
+                                                readOnly
+                                                  ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน"
+                                                  : undefined
+                                              }
+                                              disabled={readOnly}
+                                              onClick={() =>
+                                                openCell(i, "note")
+                                              }
+                                              className={`min-w-24 rounded-lg border px-3 py-2 text-left hover:border-blue-500 ${row.note?.trim() ? "border-blue-200 bg-blue-50 font-medium text-blue-700 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-300" : "border-slate-200 text-slate-400 dark:border-slate-700 dark:text-slate-500"}`}
+                                            >
+                                              {row.note?.replace(
+                                                /(^|\n)กิจกรรม:\s*/g,
+                                                "$1",
+                                              ) || "เพิ่มหมายเหตุ"}
+                                            </button>
+                                          )}
+                                        </td>
+                                        <td className="px-4 py-3 text-sm">
+                                          {!row.group &&
+                                            (row.lastActivity?.actor.uid &&
+                                            !viewAsUid ? (
+                                              <Link
+                                                to={`/finance/school-team#school-member-${encodeURIComponent(row.lastActivity.actor.uid)}`}
+                                                className="text-blue-600 underline dark:text-blue-300"
+                                              >
+                                                {row.lastActivity.actor.name ||
+                                                  row.lastActivity.actor
+                                                    .email ||
+                                                  "ดูผู้ทำรายการ"}
+                                              </Link>
+                                            ) : (
+                                              <span className="text-slate-400">
+                                                {row.lastActivity?.actor.name ||
+                                                  row.lastActivity?.actor
+                                                    .email ||
+                                                  "—"}
+                                              </span>
+                                            ))}
+                                          {!row.group && (
+                                            <div className="mt-1 whitespace-nowrap text-xs text-slate-500 dark:text-slate-400">
+                                              {budgetActivityTime(
+                                                row.lastActivity?.at,
+                                              )}
+                                            </div>
+                                          )}
+                                        </td>
+                                        <td className="px-4 py-3">
+                                          {transactionLink && (
+                                            <Link
+                                              to={transactionLink}
+                                              className="inline-flex whitespace-nowrap rounded-lg border border-blue-300 px-3 py-2 text-sm text-blue-600 hover:bg-blue-50 dark:border-blue-800 dark:text-blue-300 dark:hover:bg-blue-950"
+                                            >
+                                              ดูประวัติ ↗
+                                            </Link>
+                                          )}
+                                        </td>
+                                      </tr>
                                     );
-                                  },
-                                )}
-                                <td className="px-5 py-4 text-right font-semibold">
-                                  {row.group
-                                    ? null
-                                    : money(
-                                        row.cash + row.bank + row.government,
-                                      )}
-                                  {totalDelta !== 0 && (
-                                    <span
-                                      className={`block text-xs ${totalDelta > 0 ? "text-emerald-700 dark:text-emerald-300" : "text-rose-700 dark:text-rose-300"}`}
+                                  })}
+                                  <tr className="bg-slate-50 font-semibold dark:bg-slate-800/70">
+                                    <th
+                                      scope="row"
+                                      className="px-5 py-4 text-left"
                                     >
-                                      {totalDelta > 0 ? "▲" : "▼"}{" "}
-                                      {money(Math.abs(totalDelta))}
-                                    </span>
-                                  )}
-                                </td>
-                                <td className="px-3 py-2 text-slate-500">
-                                  {row.group ? (
-                                    null
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      title={readOnly ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน" : undefined} disabled={readOnly} onClick={() => openCell(i, "note")}
-                                      className={`min-w-24 rounded-lg border px-3 py-2 text-left hover:border-blue-500 ${row.note?.trim() ? "border-blue-200 bg-blue-50 font-medium text-blue-700 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-300" : "border-slate-200 text-slate-400 dark:border-slate-700 dark:text-slate-500"}`}
-                                    >
-                                      {row.note || "เพิ่มหมายเหตุ"}
-                                    </button>
-                                  )}
-                                </td>
-                              </tr>
-                            );
-                          })}
-                          <tr className="bg-slate-50 font-semibold dark:bg-slate-800/70">
-                            <th scope="row" className="px-5 py-4 text-left">
-                              รวมทั้งสิ้น
-                            </th>
-                            <td className="px-5 py-4 text-right">
-                              {money(amounts.cash)}
-                            </td>
-                            <td className="px-5 py-4 text-right">
-                              {money(amounts.bank)}
-                            </td>
-                            <td className="px-5 py-4 text-right">
-                              {money(amounts.government)}
-                            </td>
-                            <td className="px-5 py-4 text-right text-blue-700 dark:text-blue-300">
-                              {money(balanceOf(day))}
-                            </td>
-                            <td />
-                          </tr>
-                        </Fragment>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          </>
-        )}
+                                      รวมทั้งสิ้น
+                                    </th>
+                                    <td className="px-5 py-4 text-right">
+                                      {money(amounts.cash)}
+                                    </td>
+                                    <td className="px-5 py-4 text-right">
+                                      {money(amounts.bank)}
+                                    </td>
+                                    <td className="px-5 py-4 text-right">
+                                      {money(amounts.government)}
+                                    </td>
+                                    <td className="px-5 py-4 text-right text-blue-700 dark:text-blue-300">
+                                      {money(balanceOf(day))}
+                                    </td>
+                                    <td colSpan={3} />
+                                  </tr>
+                                </Fragment>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </section>
+                  </>
+                )}
               </>
             ),
           }}
@@ -1127,6 +1306,32 @@ export default function SchoolFinancePage({
           <Outlet />
         </FinancePageProvider>
       </main>
+      {previewChoiceOpen && school && report && (
+        <Suspense
+          fallback={
+            <p
+              role="status"
+              className="fixed inset-0 z-[150] grid place-items-center bg-slate-950/60 text-white"
+            >
+              กำลังเปิดตัวเลือก…
+            </p>
+          }
+        >
+          <ReportPreviewChoice
+            key={`${user?.uid || "demo"}:${viewAsUid || "self"}:${school.name}`}
+            school={school.name}
+            user={user}
+            demo={demo}
+            viewAsUid={viewAsUid}
+            readOnly={readOnly}
+            onClose={() => setPreviewChoiceOpen(false)}
+            onLayout={() => {
+              setPreviewChoiceOpen(false);
+              setPreviewOpen(true);
+            }}
+          />
+        </Suspense>
+      )}
       {previewOpen && report && (
         <DailyReportExport
           school={school.name}
@@ -1136,7 +1341,9 @@ export default function SchoolFinancePage({
         />
       )}
       {cellEdit && (
-        <div className={`fixed inset-0 z-[60] bg-slate-950/60 p-4 ${tourActive ? "flex items-end justify-center" : "grid place-items-center"}`}>
+        <div
+          className={`fixed inset-0 z-[60] bg-slate-950/60 p-4 ${tourActive ? "flex items-end justify-center" : "grid place-items-center"}`}
+        >
           <section
             data-tour="tour-active-modal"
             role="dialog"
@@ -1364,7 +1571,9 @@ export default function SchoolFinancePage({
         </div>
       )}
       {open && (
-        <div className={`fixed inset-0 z-50 bg-slate-950/70 p-3 backdrop-blur-sm ${tourActive ? "flex items-end justify-center" : "grid place-items-center"}`}>
+        <div
+          className={`fixed inset-0 z-50 bg-slate-950/70 p-3 backdrop-blur-sm ${tourActive ? "flex items-end justify-center" : "grid place-items-center"}`}
+        >
           <form
             data-tour="tour-active-modal"
             onSubmit={(e) => {

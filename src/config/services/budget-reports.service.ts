@@ -24,12 +24,17 @@ export async function loadBudgetReports(user: User, viewAsUid?: string, fresh = 
 
 export async function saveBudgetReports(user: User, reports: DailyReport[], viewAsUid?: string): Promise<void> {
   const versions = knownVersions.get(scope(user, viewAsUid)) || new Map<string, string>();
-  for (let offset = 0; offset < reports.length; offset += 400) {
-    const chunk = reports.slice(offset, offset + 400).map(report => ({
-      ...report,
+  for (let offset = 0; offset < reports.length; offset += 50) {
+    const chunk = reports.slice(offset, offset + 50).map(report => ({
+      date: report.date,
+      rows: report.rows.map(({ name, cash, bank, government, note, level, group }) => ({ name, cash, bank, government, note, level, group })),
       ...(versions.has(report.date) ? { expectedVersion: versions.get(report.date) } : {}),
     }));
-    const response = await axios.put<{ versions: Record<string, string> }>(budgetUrl(viewAsUid), { reports: chunk }, { headers: { ...await headers(user), "X-Data-Version": String(activeDataVersion()) } });
+    const response = await axios.put<{ versions: Record<string, string>; reports?: DailyReport[] }>(budgetUrl(viewAsUid), { reports: chunk }, { headers: { ...await headers(user), "X-Data-Version": String(activeDataVersion()) } });
+    for (const saved of response.data.reports || []) {
+      const original = reports.find(report => report.date === saved.date);
+      if (original) original.rows.forEach((row, index) => { row.lastActivity = saved.rows[index]?.lastActivity; });
+    }
     for (const [date, version] of Object.entries(response.data.versions)) versions.set(date, version);
   }
   knownVersions.set(scope(user, viewAsUid), versions);

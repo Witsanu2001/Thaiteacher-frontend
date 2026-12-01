@@ -1,3 +1,4 @@
+import { useFeedbackState } from "../../shared/funtion/useFeedbackState";
 import { useFinanceReadOnly } from "../../shared/FinanceAccess";
 import { useEffect, useState } from "react";
 import axios from "axios";
@@ -29,13 +30,13 @@ import {
   type VersionedLoan,
 } from "../../config/services/loan-contracts.service";
 import { saveDemoReports } from "../../features/auth/demoFinanceStore";
-import LoanContractPreview from "./LoanContractPreview";
-import LoanSourcePicker from "./LoanSourcePicker";
-import LoanContractList from "./LoanContractList";
-import LoanAttachments from "./LoanAttachments";
-import LoanRepayments from "./LoanRepayments";
+import LoanContractPreview from "./components/LoanContractPreview";
+import LoanSourcePicker from "./components/LoanSourcePicker";
+import LoanContractList from "./components/LoanContractList";
+import LoanAttachments from "./components/LoanAttachments";
+import LoanRepayments from "./components/LoanRepayments";
 import type { DailyReport } from "../../shared/funtion/types";
-import { thaiProvinces } from "./thaiProvinces";
+import { thaiProvinces } from "./const/thaiProvinces";
 import {
   emptyExpense,
   loanTotal,
@@ -44,7 +45,7 @@ import {
   toAmount,
   type LoanAttachment,
   type LoanContract,
-} from "./loanContract";
+} from "./const/loanContract";
 
 const field =
   "w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-900 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white";
@@ -151,7 +152,20 @@ export default function LoanContractsPage({
   const [contracts, setContracts] = useState<VersionedLoan[]>(() =>
     demo ? readContracts(key) : [],
   );
-  const tourContract: LoanContract = { ...newContract(school), id: "tour-loan", number: "ย.001/2570", borrower: "ครูตัวอย่าง", position: "ครู", purpose: "จัดกิจกรรมนักเรียน", borrowFrom: "เงินอุดหนุนค่าใช้จ่ายรายหัว", sourceCategory: "เงินอุดหนุนค่าใช้จ่ายรายหัว", sourceAccount: "bank", expenses: [{ id: "tour-expense", description: "จัดกิจกรรมนักเรียน", amount: "2000" }] };
+  const tourContract: LoanContract = {
+    ...newContract(school),
+    id: "tour-loan",
+    number: "ย.001/2570",
+    borrower: "ครูตัวอย่าง",
+    position: "ครู",
+    purpose: "จัดกิจกรรมนักเรียน",
+    borrowFrom: "เงินอุดหนุนค่าใช้จ่ายรายหัว",
+    sourceCategory: "เงินอุดหนุนค่าใช้จ่ายรายหัว",
+    sourceAccount: "bank",
+    expenses: [
+      { id: "tour-expense", description: "จัดกิจกรรมนักเรียน", amount: "2000" },
+    ],
+  };
   const [draft, setDraft] = useState<LoanContract>(
     () =>
       readContracts(key)[0] || {
@@ -164,7 +178,7 @@ export default function LoanContractsPage({
     "contract" | "repayment" | "attachments"
   >("contract");
   const [dirty, setDirty] = useState(false);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useFeedbackState("auto");
   const [preview, setPreview] = useState(false);
   const [imagePreview, setImagePreview] = useState<{
     url: string;
@@ -230,7 +244,7 @@ export default function LoanContractsPage({
     return () => {
       active = false;
     };
-  }, [demo, user, viewAsUid, key]);
+  }, [demo, user, viewAsUid, key, setMessage]);
   const total = loanTotal(draft);
   const storeLocation = (
     value: Pick<LoanContract, "affiliation" | "province">,
@@ -593,12 +607,28 @@ export default function LoanContractsPage({
   };
   useEffect(() => {
     const showStep = (event: Event) => {
-      const detail = (event as CustomEvent<{ path: string; title: string }>).detail;
+      const detail = (event as CustomEvent<{ path: string; title: string }>)
+        .detail;
       if (detail?.path !== "/finance/loan-contracts") return;
-      if (detail.title === "ตัวอย่างสัญญา") { setView("list"); return; }
-      setDraft({ ...tourContract, approvedAt: detail.title === "รายการส่งใช้เงินยืม" ? new Date().toISOString() : undefined });
+      if (detail.title === "ตัวอย่างสัญญา") {
+        setView("list");
+        return;
+      }
+      setDraft({
+        ...tourContract,
+        approvedAt:
+          detail.title === "รายการส่งใช้เงินยืม"
+            ? new Date().toISOString()
+            : undefined,
+      });
       setView("form");
-      setSection(detail.title === "รายการส่งใช้เงินยืม" ? "repayment" : detail.title === "แนบเอกสาร" ? "attachments" : "contract");
+      setSection(
+        detail.title === "รายการส่งใช้เงินยืม"
+          ? "repayment"
+          : detail.title === "แนบเอกสาร"
+            ? "attachments"
+            : "contract",
+      );
       setDirty(false);
     };
     window.addEventListener("thaiteacher:tour-step", showStep);
@@ -606,7 +636,9 @@ export default function LoanContractsPage({
   });
   useEffect(() => {
     if (tourActive) return;
-    const timer = window.setTimeout(() => { if (draft.id === "tour-loan") setView("list"); }, 0);
+    const timer = window.setTimeout(() => {
+      if (draft.id === "tour-loan") setView("list");
+    }, 0);
     return () => window.clearTimeout(timer);
   }, [tourActive, draft.id]);
   const remove = async () => {
@@ -722,7 +754,11 @@ export default function LoanContractsPage({
     return (
       <LoanContractList
         school={school}
-        contracts={(tourActive || demo) && contracts.length === 0 ? [tourContract] : contracts}
+        contracts={
+          (tourActive || demo) && contracts.length === 0
+            ? [tourContract]
+            : contracts
+        }
         onCreate={create}
         onOpen={select}
         message={message}
@@ -750,7 +786,12 @@ export default function LoanContractsPage({
             type="button"
             data-tour="loan-save"
             onClick={save}
-            title={readOnly ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน" : undefined} disabled={readOnly || saving || (tourActive && draft.id === "tour-loan")}
+            title={
+              readOnly ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน" : undefined
+            }
+            disabled={
+              readOnly || saving || (tourActive && draft.id === "tour-loan")
+            }
             className={`${button} bg-blue-700 text-white`}
           >
             <Save size={17} /> {saving ? "กำลังบันทึก..." : "บันทึก"}
@@ -760,7 +801,12 @@ export default function LoanContractsPage({
               <button
                 type="button"
                 onClick={() => void approve()}
-                title={readOnly ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน" : undefined} disabled={readOnly || saving || dirty}
+                title={
+                  readOnly
+                    ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน"
+                    : undefined
+                }
+                disabled={readOnly || saving || dirty}
                 className={`${button} bg-emerald-700 text-white hover:bg-emerald-800`}
               >
                 <CheckCircle2 size={17} /> อนุมัติและหักยอด
@@ -778,7 +824,12 @@ export default function LoanContractsPage({
               <button
                 type="button"
                 onClick={remove}
-                title={readOnly ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน" : undefined} disabled={readOnly || saving}
+                title={
+                  readOnly
+                    ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน"
+                    : undefined
+                }
+                disabled={readOnly || saving}
                 className={`${button} text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950`}
               >
                 <Trash2 size={16} /> ลบ
@@ -787,7 +838,15 @@ export default function LoanContractsPage({
         </div>
       </div>
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_290px]">
-        <div className="min-w-0 space-y-5" onChangeCapture={event => { if (readOnly) { event.preventDefault(); event.stopPropagation(); } }}>
+        <div
+          className="min-w-0 space-y-5"
+          onChangeCapture={(event) => {
+            if (readOnly) {
+              event.preventDefault();
+              event.stopPropagation();
+            }
+          }}
+        >
           <div
             role="tablist"
             aria-label="ส่วนของสัญญายืมเงิน"
@@ -836,7 +895,12 @@ export default function LoanContractsPage({
                 </p>
               )}
               <fieldset
-                title={readOnly ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน" : undefined} disabled={readOnly || Boolean(draft.approvedAt)}
+                title={
+                  readOnly
+                    ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน"
+                    : undefined
+                }
+                disabled={readOnly || Boolean(draft.approvedAt)}
                 className="space-y-5 disabled:opacity-75"
               >
                 <div>

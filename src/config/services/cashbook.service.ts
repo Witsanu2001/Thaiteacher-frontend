@@ -18,8 +18,8 @@ export async function loadCashbookEntries(user: User, viewAsUid?: string): Promi
 }
 
 export async function saveCashbookEntry(user: User, entry: CashbookEntry, expectedVersion?: string, viewAsUid?: string): Promise<StoredCashbookEntry> {
-  const { attachment: _attachment, ...record } = entry;
-  void _attachment;
+  const {id,date,kind,category,account,documentNo,description,amount,party,note} = entry;
+  const record = {id,date,kind,category,account,documentNo,description,amount,party,note};
   const response = await axios.put<StoredCashbookEntry>(url(viewAsUid), { entry: record, ...(expectedVersion ? { expectedVersion } : {}) }, { headers: await headers(user) });
   return response.data;
 }

@@ -1,0 +1,6 @@
+{
+  "title": "ThaiTeacher Cloud Run operation reader",
+  "description": "Read asynchronous Cloud Run operation completion only.",
+  "stage": "GA",
+  "includedPermissions": ["run.operations.get"]
+}

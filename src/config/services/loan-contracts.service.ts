@@ -1,7 +1,7 @@
 import axios from "axios";
 import type { User } from "firebase/auth";
 import { activeDataVersion } from "../../shared/funtion/scopedStorage";
-import type { LoanAttachment, LoanContract } from "../../modules/loan-contracts/loanContract";
+import type { LoanAttachment, LoanContract } from "../../modules/loan-contracts/const/loanContract";
 
 const API_URL = import.meta.env.VITE_API_URL ?? "";
 const loanUrl = (viewAsUid?: string) => `${API_URL}/api/v1/schools/finance/loan-contracts${viewAsUid ? `?viewAsUid=${encodeURIComponent(viewAsUid)}` : ""}`;

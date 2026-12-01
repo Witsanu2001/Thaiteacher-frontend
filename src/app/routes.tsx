@@ -3,7 +3,7 @@ import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import type { User } from "firebase/auth";
 import type { UserProfile } from "../config/services/users.service";
 import SchoolFinancePage from "../modules/schoolFinance/SchoolFinancePage";
-import { useFinancePage } from "../modules/schoolFinance/financePageState";
+import { useFinancePage } from "../modules/schoolFinance/const/financePageState";
 import MoneyRegisterPage from "../modules/money-register/MoneyRegisterPage";
 import IncomeExpensePage from "../modules/income-expense/IncomeExpensePage";
 import VoucherEvidencePage from "../modules/vouchers/VoucherEvidencePage";
@@ -18,7 +18,7 @@ import AdminSupportPage from "../modules/admin-support/AdminSupportPage";
 import AdminAnnouncementsPage from "../modules/admin-announcements/AdminAnnouncementsPage";
 import ContactPage from "../modules/contact/ContactPage";
 import ProfilePage from "../modules/profile/ProfilePage";
-import SchoolTeamPanel from "../modules/profile/SchoolTeamPanel";
+import SchoolTeamPanel from "../modules/profile/components/SchoolTeamPanel";
 import ChatGiminiAIPage from "../modules/gimini-ai/ChatGiminiAIPage";
 import AdminHeader from "../shared/components/AdminHeader";
 
@@ -51,7 +51,7 @@ function IncomeExpense() {
     "incomeExpenseCategory" in routeState &&
     typeof routeState.incomeExpenseCategory === "string"
       ? routeState.incomeExpenseCategory
-      : undefined;
+      : new URLSearchParams(location.search).get("sourceCategory") || undefined;
   return (
     <IncomeExpensePage
       key={value.schoolKey}
@@ -104,6 +104,10 @@ function ReportForm() {
     <ReportFormSettingsPage
       school={value.school}
       date={value.reportFormDate}
+      rows={value.report?.rows ?? []}
+      user={value.user}
+      demo={value.demo}
+      viewAsUid={value.viewAsUid}
       onPreview={value.onPreview}
     />
   );
@@ -221,7 +225,7 @@ export default function AppRoutes({
                 dark={dark}
                 onToggleDark={onToggleDark}
               />
-              <main className="flex min-h-0 flex-1 flex-col overflow-hidden p-2 sm:p-4">
+              <main className="app-page flex min-h-0 flex-1 flex-col overflow-hidden">
                 <ChatGiminiAIPage getAccessToken={() => user.getIdToken()} storageKey={user.uid} />
               </main>
             </div>
@@ -261,7 +265,7 @@ export default function AppRoutes({
         <Route path="exports" element={<Exports />} />
         <Route path="report-settings" element={<ReportForm />} />
         <Route path="contact" element={<ContactPage user={user} demo={demo} />} />
-        <Route path="school-team" element={user && !demo && !isAdmin ? <main className="w-full min-w-0 p-4 sm:p-6"><SchoolTeamPanel user={user} onProfileSaved={onProfileSaved} /></main> : <Navigate to="/finance/school-finance" replace />} />
+        <Route path="school-team" element={user && !demo && !isAdmin ? <main className="app-page"><SchoolTeamPanel user={user} onProfileSaved={onProfileSaved} /></main> : <Navigate to="/finance/school-finance" replace />} />
         <Route path="profile" element={user && accountProfile && onProfileSaved ? <ProfilePage user={user} profile={accountProfile} onSaved={onProfileSaved} /> : <Navigate to="/finance/school-finance" replace />} />
         <Route path="guide" element={<Navigate to="/finance/school-finance?tour=1" replace />} />
         <Route path="gimini-ai" element={aiAllowed && user && !demo ? <ChatGiminiAIPage key={`${user.uid}:${viewing?.uid || "self"}`} storageKey={`${user.uid}:${viewing?.uid || "self"}`} getAccessToken={() => user.getIdToken()} viewAsUid={viewing?.uid} /> : <Navigate to="/finance/school-finance" replace />} />

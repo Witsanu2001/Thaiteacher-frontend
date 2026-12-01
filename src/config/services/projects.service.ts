@@ -1,7 +1,8 @@
+import type { TransactionAttribution } from "../../shared/funtion/types";
 import axios from "axios";
 import type { User } from "firebase/auth";
 import { activeDataVersion } from "../../shared/funtion/scopedStorage";
-import type { SchoolProject } from "../../modules/projects/projectModel";
+import type { SchoolProject } from "../../modules/projects/const/projectModel";
 
 const API_URL = import.meta.env.VITE_API_URL ?? "";
 const projectsUrl = `${API_URL}/api/v1/schools/finance/projects`;
@@ -9,7 +10,7 @@ const attachmentsUrl = `${API_URL}/api/v1/schools/finance/project-attachments`;
 const expensesUrl = `${API_URL}/api/v1/schools/finance/project-expenses`;
 
 export type ProjectAttachment = { name: string; file?: string; dataUrl?: string; contentType?: string; size?: number; pendingFile?: File };
-export type ProjectExpense = {
+export type ProjectExpense = TransactionAttribution & {
   id: string; activityId: string; allocationId: string; date: string; category: string;
   description: string; amount: number; documentNo: string; note: string; attachment?: ProjectAttachment;
   account?: "cash" | "bank" | "government";
@@ -39,13 +40,12 @@ export async function saveProject(user: User, project: SchoolProject, expenses: 
 export async function deleteProject(user: User, project: SchoolProject, viewAsUid?: string): Promise<void> {
   await axios.delete(projectsUrl, { headers: { ...await headers(user), "If-Match": project.version || "" }, params: { ...params(viewAsUid), id: project.id } });
 }
-export async function saveProjectExpense(user: User, project: SchoolProject, expense: ProjectExpense, viewAsUid?: string): Promise<SchoolProject> {
+export async function saveProjectExpense(user: User, project: SchoolProject, expense: ProjectExpense, viewAsUid?: string): Promise<LoadedProject> {
   const { attachment, ...record } = expense;
   const safe = { ...record, ...(attachment?.file ? { attachment: { name: attachment.name, file: attachment.file, contentType: attachment.contentType, size: attachment.size } } : {}) };
   const response = await axios.put<StoredProject>(expensesUrl, { projectId: project.id, expectedVersion: project.version, expense: safe }, { headers: await headers(user), params: params(viewAsUid) });
-  const { expenses: _expenses, ...updated } = JSON.parse(response.data.data) as SchoolProject & { expenses: ProjectExpense[] };
-  void _expenses;
-  return { ...updated, version: response.data.version };
+  const { expenses = [], ...updated } = JSON.parse(response.data.data) as SchoolProject & { expenses: ProjectExpense[] };
+  return { project: { ...updated, version: response.data.version }, expenses };
 }
 export async function removeProjectExpense(user: User, project: SchoolProject, expenseId: string, viewAsUid?: string): Promise<SchoolProject> {
   const response = await axios.delete<StoredProject>(expensesUrl, { headers: await headers(user), params: params(viewAsUid), data: { projectId: project.id, expectedVersion: project.version, expenseId } });

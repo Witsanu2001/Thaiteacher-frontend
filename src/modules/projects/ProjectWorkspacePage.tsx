@@ -1,3 +1,6 @@
+import TransactionAuthorLine from "../../shared/components/TransactionAuthorLine";
+import { useSearchParams } from "react-router-dom";
+import { useFeedbackState } from "../../shared/funtion/useFeedbackState";
 import { useFinanceReadOnly } from "../../shared/FinanceAccess";
 import { useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
@@ -10,8 +13,11 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
-import { useFinancePage } from "../schoolFinance/financePageState";
-import { loadDemoReports, saveDemoReports } from "../../features/auth/demoFinanceStore";
+import { useFinancePage } from "../schoolFinance/const/financePageState";
+import {
+  loadDemoReports,
+  saveDemoReports,
+} from "../../features/auth/demoFinanceStore";
 import {
   currentFiscalYear,
   fiscalYearOf,
@@ -19,19 +25,30 @@ import {
   todayIso,
 } from "../../shared/funtion/fiscalYear";
 import ThaiDatePicker from "../../shared/components/ThaiDatePicker";
-import { readProjectWorkbook } from "./readProjectWorkbook";
-import ProjectEditor from "./ProjectEditor";
-import ActivityBalanceCard from "./ActivityBalanceCard";
-import { projectFundUsage } from "./projectFundUsage";
+import { readProjectWorkbook } from "./const/readProjectWorkbook";
+import ProjectEditor from "./components/ProjectEditor";
+import ActivityBalanceCard from "./components/ActivityBalanceCard";
+import { projectFundUsage } from "./const/projectFundUsage";
 import { thaiDate } from "../../shared/funtion/thaiDate";
 import {
   newId,
   projectBudget,
   projectExpenseId,
   type SchoolProject,
-} from "./projectModel";
-import { formatMoneyInput, parseMoneyInput } from "./moneyFormat";
-import { deleteProject as deleteRemoteProject, deleteProjectAttachment, downloadProjectAttachment, loadProjects, removeProjectExpense, saveProject, saveProjectExpense, uploadProjectAttachment, type ProjectAttachment, type ProjectExpense } from "../../config/services/projects.service";
+} from "./const/projectModel";
+import { formatMoneyInput, parseMoneyInput } from "./const/moneyFormat";
+import {
+  deleteProject as deleteRemoteProject,
+  deleteProjectAttachment,
+  downloadProjectAttachment,
+  loadProjects,
+  removeProjectExpense,
+  saveProject,
+  saveProjectExpense,
+  uploadProjectAttachment,
+  type ProjectAttachment,
+  type ProjectExpense,
+} from "../../config/services/projects.service";
 
 const money = (value: number) =>
   new Intl.NumberFormat("th-TH", {
@@ -42,11 +59,12 @@ const input =
   "mt-1 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2.5 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800";
 const button =
   "inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold";
-const saveError = (cause: unknown) => axios.isAxiosError(cause) && cause.response?.status === 409
-  ? "ข้อมูลถูกแก้ไขจากอีกเครื่อง กรุณารีเฟรชหน้าแล้วลองใหม่"
-  : axios.isAxiosError(cause) && cause.response?.status === 422
-    ? "ปรับยอดรายวันไม่ได้ กรุณาตรวจประเภทเงิน ช่องทางจ่าย และยอดคงเหลือของวันที่เลือก"
-  : "บันทึกข้อมูลโครงการไม่สำเร็จ กรุณาลองใหม่";
+const saveError = (cause: unknown) =>
+  axios.isAxiosError(cause) && cause.response?.status === 409
+    ? "ข้อมูลถูกแก้ไขจากอีกเครื่อง กรุณารีเฟรชหน้าแล้วลองใหม่"
+    : axios.isAxiosError(cause) && cause.response?.status === 422
+      ? "ปรับยอดรายวันไม่ได้ กรุณาตรวจประเภทเงิน ช่องทางจ่าย และยอดคงเหลือของวันที่เลือก"
+      : "บันทึกข้อมูลโครงการไม่สำเร็จ กรุณาลองใหม่";
 type ExpenseDraft = {
   activityId: string;
   allocationId: string;
@@ -62,12 +80,27 @@ type PreviewExpense = ProjectExpense;
 
 function updateDemoExpense(previous?: PreviewExpense, next?: PreviewExpense) {
   const reports = loadDemoReports();
-  const changes = new Map<string, typeof reports[number]>();
-  for (const [expense, amount] of [[previous, previous?.amount], [next, next ? -next.amount : undefined]] as const) {
+  const changes = new Map<string, (typeof reports)[number]>();
+  for (const [expense, amount] of [
+    [previous, previous?.amount],
+    [next, next ? -next.amount : undefined],
+  ] as const) {
     if (!expense || amount === undefined || !expense.account) continue;
-    const report = changes.get(expense.date) || reports.find((item) => item.date === expense.date) || [...reports].filter((item) => item.date < expense.date).sort((a, b) => b.date.localeCompare(a.date))[0];
+    const report =
+      changes.get(expense.date) ||
+      reports.find((item) => item.date === expense.date) ||
+      [...reports]
+        .filter((item) => item.date < expense.date)
+        .sort((a, b) => b.date.localeCompare(a.date))[0];
     if (!report) throw new Error("ไม่พบรายงานเงินคงเหลือสำหรับวันที่เลือก");
-    const base = report.date === expense.date ? report : { ...report, date: expense.date, rows: report.rows.map((row) => ({ ...row, note: "" })) };
+    const base =
+      report.date === expense.date
+        ? report
+        : {
+            ...report,
+            date: expense.date,
+            rows: report.rows.map((row) => ({ ...row, note: "" })),
+          };
     let found = false;
     const rows = base.rows.map((row) => {
       if (row.group || row.name !== expense.category) return row;
@@ -75,19 +108,36 @@ function updateDemoExpense(previous?: PreviewExpense, next?: PreviewExpense) {
       const updated = row[expense.account!] + amount;
       if (updated < 0) throw new Error("ยอดคงเหลือไม่พอจ่าย");
       const notes = row.note ? row.note.split("\n") : [];
-      if (amount > 0) { const index = notes.indexOf(expense.note); if (index >= 0) notes.splice(index, 1); }
-      else notes.push(expense.note);
+      if (amount > 0) {
+        const index = notes.indexOf(expense.note);
+        if (index >= 0) notes.splice(index, 1);
+      } else notes.push(expense.note);
       return { ...row, [expense.account!]: updated, note: notes.join("\n") };
     });
     if (!found) throw new Error("ไม่พบประเภทเงินในรายงาน");
     changes.set(expense.date, { ...base, rows });
   }
-  if (changes.size) saveDemoReports([...reports.filter((item) => !changes.has(item.date)), ...changes.values()]);
+  if (changes.size)
+    saveDemoReports([
+      ...reports.filter((item) => !changes.has(item.date)),
+      ...changes.values(),
+    ]);
 }
 
 export default function ProjectWorkspacePage() {
   const readOnly = useFinanceReadOnly();
-  const { fiscalYear, yearReports, user, viewAsUid, demo, tourActive } = useFinancePage();
+  const [sourceParams, setSourceParams] = useSearchParams();
+  const sourceDate = sourceParams.get("sourceDate") || "";
+  const sourceCategory = sourceParams.get("sourceCategory") || "";
+  const sourceProject = sourceParams.get("projectId") || "";
+  const sourceEntry = sourceParams.get("entryId") || "";
+  const sourceFilter = Boolean(sourceDate || sourceCategory || sourceEntry);
+  const matchesSource = (entry: PreviewExpense) =>
+    (!sourceDate || entry.date === sourceDate) &&
+    (!sourceCategory || entry.category === sourceCategory) &&
+    (!sourceEntry || entry.id === sourceEntry);
+  const { fiscalYear, yearReports, user, viewAsUid, demo, tourActive } =
+    useFinancePage();
   const [projects, setProjects] = useState<SchoolProject[]>([]);
   const [expenses, setExpenses] = useState<PreviewExpense[]>([]);
   const [selectedId, setSelectedId] = useState("");
@@ -99,7 +149,7 @@ export default function ProjectWorkspacePage() {
   );
   const [query, setQuery] = useState("");
   const [department, setDepartment] = useState("ทั้งหมด");
-  const [error, setError] = useState("");
+  const [error, setError] = useFeedbackState("error");
   const scope = demo ? "demo" : `${user?.uid || ""}:${viewAsUid || ""}`;
   const [loadedScope, setLoadedScope] = useState(demo ? "demo" : "");
   const loading = loadedScope !== scope;
@@ -108,30 +158,98 @@ export default function ProjectWorkspacePage() {
   useEffect(() => {
     if (demo) {
       let active = true;
-      queueMicrotask(() => { if (active) { setProjects([]); setExpenses([]); setSelectedId(""); setLoadedScope("demo"); } });
-      return () => { active = false; };
+      queueMicrotask(() => {
+        if (active) {
+          setProjects([]);
+          setExpenses([]);
+          setSelectedId("");
+          setLoadedScope("demo");
+        }
+      });
+      return () => {
+        active = false;
+      };
     }
     if (!user) return;
     let active = true;
-    void loadProjects(user, viewAsUid).then((records) => {
-      if (!active) return;
-      setProjects(records.map((record) => record.project));
-      setExpenses(records.flatMap((record) => record.expenses));
-      setSelectedId("");
-      setLoadedScope(scope);
-    }).catch(() => { if (active) { setProjects([]); setExpenses([]); setError("โหลดโครงการจากระบบไม่สำเร็จ กรุณาลองใหม่"); setLoadedScope(scope); } });
-    return () => { active = false; };
-  }, [demo, user, viewAsUid, scope]);
-  const tourProject: SchoolProject = { id: "tour-project", fiscalYear, name: "โครงการพัฒนาสื่อการเรียน", department: "ฝ่ายวิชาการ", owner: "ครูตัวอย่าง", activities: [
-    { id: "tour-internet", name: "ค่าอินเทอร์เน็ต", allocations: [{ id: "tour-allocation", category: "เงินอุดหนุนค่าใช้จ่ายรายหัว", budget: 15000 }] },
-    { id: "tour-equipment", name: "อุปกรณ์การเรียน", allocations: [{ id: "tour-equipment-allocation", category: "เงินอุดหนุนค่าใช้จ่ายรายหัว", budget: 5000 }] },
-  ] };
-  const tourExpense: PreviewExpense = { id: `${projectExpenseId("tour-project", "tour-internet")}preview`, activityId: "tour-internet", allocationId: "tour-allocation", date: todayIso(), category: "เงินอุดหนุนค่าใช้จ่ายรายหัว", account: "bank", description: "ค่าอินเทอร์เน็ต", amount: 1200, documentNo: "ตัวอย่าง", note: "" };
-  const displayProjects = tourActive ? [tourProject, ...projects]
-    : demo && projects.length === 0 ? [tourProject] : projects;
-  const viewExpenses = tourActive ? [tourExpense, ...expenses]
-    : demo && projects.length === 0 && expenses.length === 0 ? [tourExpense] : expenses;
-  const selected = displayProjects.find((project) => project.id === selectedId && project.fiscalYear === fiscalYear);
+    void loadProjects(user, viewAsUid)
+      .then((records) => {
+        if (!active) return;
+        setProjects(records.map((record) => record.project));
+        setExpenses(records.flatMap((record) => record.expenses));
+        setSelectedId("");
+        setLoadedScope(scope);
+      })
+      .catch(() => {
+        if (active) {
+          setProjects([]);
+          setExpenses([]);
+          setError("โหลดโครงการจากระบบไม่สำเร็จ กรุณาลองใหม่");
+          setLoadedScope(scope);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [demo, user, viewAsUid, scope, setError]);
+  const tourProject: SchoolProject = {
+    id: "tour-project",
+    fiscalYear,
+    name: "โครงการพัฒนาสื่อการเรียน",
+    department: "ฝ่ายวิชาการ",
+    owner: "ครูตัวอย่าง",
+    activities: [
+      {
+        id: "tour-internet",
+        name: "ค่าอินเทอร์เน็ต",
+        allocations: [
+          {
+            id: "tour-allocation",
+            category: "เงินอุดหนุนค่าใช้จ่ายรายหัว",
+            budget: 15000,
+          },
+        ],
+      },
+      {
+        id: "tour-equipment",
+        name: "อุปกรณ์การเรียน",
+        allocations: [
+          {
+            id: "tour-equipment-allocation",
+            category: "เงินอุดหนุนค่าใช้จ่ายรายหัว",
+            budget: 5000,
+          },
+        ],
+      },
+    ],
+  };
+  const tourExpense: PreviewExpense = {
+    id: `${projectExpenseId("tour-project", "tour-internet")}preview`,
+    activityId: "tour-internet",
+    allocationId: "tour-allocation",
+    date: todayIso(),
+    category: "เงินอุดหนุนค่าใช้จ่ายรายหัว",
+    account: "bank",
+    description: "ค่าอินเทอร์เน็ต",
+    amount: 1200,
+    documentNo: "ตัวอย่าง",
+    note: "",
+  };
+  const displayProjects = tourActive
+    ? [tourProject, ...projects]
+    : demo && projects.length === 0
+      ? [tourProject]
+      : projects;
+  const viewExpenses = tourActive
+    ? [tourExpense, ...expenses]
+    : demo && projects.length === 0 && expenses.length === 0
+      ? [tourExpense]
+      : expenses;
+  const selected = displayProjects.find(
+    (project) =>
+      project.id === (selectedId || sourceProject) &&
+      project.fiscalYear === fiscalYear,
+  );
   const firstFundedActivity = selected?.activities.find(
     (activity) => activity.allocations.length,
   );
@@ -151,9 +269,13 @@ export default function ProjectWorkspacePage() {
     ],
     [yearReports],
   );
-  const yearProjects = displayProjects.filter((project) => project.fiscalYear === fiscalYear);
+  const yearProjects = displayProjects.filter(
+    (project) => project.fiscalYear === fiscalYear,
+  );
   const departments = [
-    ...new Set(yearProjects.map((project) => project.department).filter(Boolean)),
+    ...new Set(
+      yearProjects.map((project) => project.department).filter(Boolean),
+    ),
   ];
   const expenseFor = (projectId: string) =>
     expenses.filter((entry) => entry.id.startsWith(`pexp_${projectId}_`));
@@ -161,36 +283,69 @@ export default function ProjectWorkspacePage() {
     viewExpenses.filter((entry) => entry.id.startsWith(`pexp_${projectId}_`));
   const spent = (projectId: string) =>
     viewExpenseFor(projectId).reduce((sum, entry) => sum + entry.amount, 0);
-  const yearExpenses = viewExpenses.filter((entry) => yearProjects.some((project) => entry.id.startsWith(`pexp_${project.id}_`)));
-  const plannedTotal = yearProjects.reduce((sum, project) => sum + projectBudget(project), 0);
+  const yearExpenses = viewExpenses.filter((entry) =>
+    yearProjects.some((project) => entry.id.startsWith(`pexp_${project.id}_`)),
+  );
+  const plannedTotal = yearProjects.reduce(
+    (sum, project) => sum + projectBudget(project),
+    0,
+  );
   const spentTotal = yearExpenses.reduce((sum, entry) => sum + entry.amount, 0);
   const { date: fundReportDate, usage: categoryUsage } = projectFundUsage(
     yearReports,
-    yearProjects.flatMap(project => project.activities.flatMap(activity => activity.allocations.map(allocation => allocation.category))),
+    yearProjects.flatMap((project) =>
+      project.activities.flatMap((activity) =>
+        activity.allocations.map((allocation) => allocation.category),
+      ),
+    ),
     yearExpenses,
   );
   const visible = yearProjects.filter(
     (project) =>
+      (!sourceFilter || viewExpenseFor(project.id).some(matchesSource)) &&
       (department === "ทั้งหมด" || department === project.department) &&
       `${project.name} ${project.owner} ${project.department}`
         .toLocaleLowerCase("th")
         .includes(query.toLocaleLowerCase("th")),
   );
-  const reportBalance = (date: string, category: string, account: ExpenseDraft["account"]) => {
+  const reportBalance = (
+    date: string,
+    category: string,
+    account: ExpenseDraft["account"],
+  ) => {
     const row = [...yearReports]
       .filter((report) => report.date <= date)
       .sort((a, b) => b.date.localeCompare(a.date))[0]
       ?.rows.find((item) => !item.group && item.name === category);
-    return row ? account === "cash" ? row.cash : account === "bank" ? row.bank : account === "government" ? row.government : undefined : undefined;
+    return row
+      ? account === "cash"
+        ? row.cash
+        : account === "bank"
+          ? row.bank
+          : account === "government"
+            ? row.government
+            : undefined
+      : undefined;
   };
   const reportAmount = expenseDraft
-    ? reportBalance(expenseDraft.date, expenseDraft.category, expenseDraft.account)
+    ? reportBalance(
+        expenseDraft.date,
+        expenseDraft.category,
+        expenseDraft.account,
+      )
     : undefined;
-  const previousDraftExpense = expenses.find((item) => item.id === editingExpenseId);
+  const previousDraftExpense = expenses.find(
+    (item) => item.id === editingExpenseId,
+  );
   const currentReportBalance =
     reportAmount === undefined
       ? undefined
-      : reportAmount + (previousDraftExpense && previousDraftExpense.account === expenseDraft?.account && previousDraftExpense.date === expenseDraft?.date ? previousDraftExpense.amount : 0);
+      : reportAmount +
+        (previousDraftExpense &&
+        previousDraftExpense.account === expenseDraft?.account &&
+        previousDraftExpense.date === expenseDraft?.date
+          ? previousDraftExpense.amount
+          : 0);
   const enteredAmount = expenseDraft ? parseMoneyInput(expenseDraft.amount) : 0;
   const projectedBalance =
     currentReportBalance === undefined
@@ -198,7 +353,10 @@ export default function ProjectWorkspacePage() {
       : currentReportBalance -
         (Number.isFinite(enteredAmount) ? enteredAmount : 0);
 
-  const persistProject = async (project: SchoolProject, projectExpenses: PreviewExpense[]) => {
+  const persistProject = async (
+    project: SchoolProject,
+    projectExpenses: PreviewExpense[],
+  ) => {
     if (demo) return project;
     if (!user) throw new Error("not_signed_in");
     return saveProject(user, project, projectExpenses, viewAsUid);
@@ -209,25 +367,54 @@ export default function ProjectWorkspacePage() {
     setDraft(
       project
         ? structuredClone(project)
-        : { id: newId(), fiscalYear, name: "", department: "", owner: "", activities: [] },
+        : {
+            id: newId(),
+            fiscalYear,
+            name: "",
+            department: "",
+            owner: "",
+            activities: [],
+          },
     );
   };
   useEffect(() => {
     const showStep = (event: Event) => {
-      const detail = (event as CustomEvent<{ path: string; title: string }>).detail;
+      const detail = (event as CustomEvent<{ path: string; title: string }>)
+        .detail;
       if (detail?.path !== "/finance/projects") return;
       setDraft(null);
       setExpenseDraft(null);
-      if (["ดูวงเงินรวม", "ค้นหาโครงการ", "เปิดรายละเอียดโครงการ"].includes(detail.title)) {
+      if (
+        ["ดูวงเงินรวม", "ค้นหาโครงการ", "เปิดรายละเอียดโครงการ"].includes(
+          detail.title,
+        )
+      ) {
         setSelectedId("");
         setDepartment("ทั้งหมด");
         setQuery("");
       }
-      if (detail.title === "เพิ่มโครงการหรือนำเข้า Excel" || detail.title === "กำหนดวงเงินรายกิจกรรม") openEditor(tourProject);
-      if (detail.title === "ดูกิจกรรมและแหล่งเงิน" || detail.title === "ตรวจรายการค่าใช้จ่าย") setSelectedId(tourProject.id);
+      if (
+        detail.title === "เพิ่มโครงการหรือนำเข้า Excel" ||
+        detail.title === "กำหนดวงเงินรายกิจกรรม"
+      )
+        openEditor(tourProject);
+      if (
+        detail.title === "ดูกิจกรรมและแหล่งเงิน" ||
+        detail.title === "ตรวจรายการค่าใช้จ่าย"
+      )
+        setSelectedId(tourProject.id);
       if (detail.title === "เพิ่มค่าใช้จ่ายกิจกรรม") {
         setSelectedId(tourProject.id);
-        setExpenseDraft({ activityId: "tour-internet", allocationId: "tour-allocation", date: todayIso(), category: "เงินอุดหนุนค่าใช้จ่ายรายหัว", account: "bank", description: "ค่าอินเทอร์เน็ต", amount: "1,200.00", documentNo: "" });
+        setExpenseDraft({
+          activityId: "tour-internet",
+          allocationId: "tour-allocation",
+          date: todayIso(),
+          category: "เงินอุดหนุนค่าใช้จ่ายรายหัว",
+          account: "bank",
+          description: "ค่าอินเทอร์เน็ต",
+          amount: "1,200.00",
+          documentNo: "",
+        });
       }
     };
     window.addEventListener("thaiteacher:tour-step", showStep);
@@ -310,12 +497,19 @@ export default function ProjectWorkspacePage() {
     setSaving(true);
     try {
       const saved = await persistProject(draft, recorded);
-      setProjects((current) => current.some((item) => item.id === saved.id) ? current.map((item) => item.id === saved.id ? saved : item) : [...current, saved]);
+      setProjects((current) =>
+        current.some((item) => item.id === saved.id)
+          ? current.map((item) => (item.id === saved.id ? saved : item))
+          : [...current, saved],
+      );
       setSelectedId(draft.id);
       setDraft(null);
       setError("");
-    } catch (cause) { setError(saveError(cause)); }
-    finally { setSaving(false); }
+    } catch (cause) {
+      setError(saveError(cause));
+    } finally {
+      setSaving(false);
+    }
   };
   const removeProject = async (project: SchoolProject) => {
     if (readOnly) return;
@@ -326,12 +520,20 @@ export default function ProjectWorkspacePage() {
     if (!window.confirm(`ลบ ${project.name} ?`)) return;
     setSaving(true);
     try {
-      if (!demo) { if (!user) throw new Error("not_signed_in"); await deleteRemoteProject(user, project, viewAsUid); }
-      setProjects((current) => current.filter((item) => item.id !== project.id));
+      if (!demo) {
+        if (!user) throw new Error("not_signed_in");
+        await deleteRemoteProject(user, project, viewAsUid);
+      }
+      setProjects((current) =>
+        current.filter((item) => item.id !== project.id),
+      );
       setSelectedId("");
       setError("");
-    } catch (cause) { setError(saveError(cause)); }
-    finally { setSaving(false); }
+    } catch (cause) {
+      setError(saveError(cause));
+    } finally {
+      setSaving(false);
+    }
   };
   const readFile = async (file?: File) => {
     if (!file) return;
@@ -347,12 +549,18 @@ export default function ProjectWorkspacePage() {
     if (!importPreview) return;
     const keys = new Set(
       projects.map((item) =>
-        `${item.fiscalYear}|${item.department}|${item.name}`.toLocaleLowerCase("th"),
+        `${item.fiscalYear}|${item.department}|${item.name}`.toLocaleLowerCase(
+          "th",
+        ),
       ),
     );
     const added = importPreview.filter(
       (item) =>
-        !keys.has(`${item.fiscalYear}|${item.department}|${item.name}`.toLocaleLowerCase("th")),
+        !keys.has(
+          `${item.fiscalYear}|${item.department}|${item.name}`.toLocaleLowerCase(
+            "th",
+          ),
+        ),
     );
     if (!added.length) {
       setError("โครงการจากไฟล์มีอยู่แล้วทั้งหมด");
@@ -367,8 +575,11 @@ export default function ProjectWorkspacePage() {
       }
       setImportPreview(null);
       setError("");
-    } catch (cause) { setError(saveError(cause)); }
-    finally { setSaving(false); }
+    } catch (cause) {
+      setError(saveError(cause));
+    } finally {
+      setSaving(false);
+    }
   };
   const saveExpense = async () => {
     if (readOnly) return;
@@ -427,9 +638,22 @@ export default function ProjectWorkspacePage() {
       setError("ยอดจ่ายเกินวงเงินที่ตั้งไว้สำหรับแหล่งนี้");
       return;
     }
-    const balance = reportBalance(expenseDraft.date, expenseDraft.category, expenseDraft.account);
-    const previous = editingExpenseId ? expenseFor(selected.id).find((item) => item.id === editingExpenseId) : undefined;
-    const effectiveBalance = balance === undefined ? undefined : balance + (previous?.account === expenseDraft.account && previous.date === expenseDraft.date ? previous.amount : 0);
+    const balance = reportBalance(
+      expenseDraft.date,
+      expenseDraft.category,
+      expenseDraft.account,
+    );
+    const previous = editingExpenseId
+      ? expenseFor(selected.id).find((item) => item.id === editingExpenseId)
+      : undefined;
+    const effectiveBalance =
+      balance === undefined
+        ? undefined
+        : balance +
+          (previous?.account === expenseDraft.account &&
+          previous.date === expenseDraft.date
+            ? previous.amount
+            : 0);
     if (effectiveBalance === undefined || amount > effectiveBalance) {
       setError("ไม่พบแหล่งเงินหรือยอดคงเหลือในรายงานไม่พอจ่าย");
       return;
@@ -438,35 +662,92 @@ export default function ProjectWorkspacePage() {
     const entry: PreviewExpense = {
       ...expenseDraft,
       account: expenseDraft.account as "cash" | "bank" | "government",
-      id: editingExpenseId || `${projectExpenseId(selected.id, expenseDraft.activityId)}${newId().slice(0, 8)}`,
+      id:
+        editingExpenseId ||
+        `${projectExpenseId(selected.id, expenseDraft.activityId)}${newId().slice(0, 8)}`,
       description: expenseDraft.description.trim(),
       amount,
       note: `กิจกรรม: ${selected.activities.find((item) => item.id === expenseDraft.activityId)?.name || ""} · ${expenseDraft.description.trim()}`,
       attachment: pendingFile ? previous?.attachment : expenseDraft.attachment,
     };
-    const nextExpenses = editingExpenseId ? expenseFor(selected.id).map((item) => item.id === editingExpenseId ? entry : item) : [...expenseFor(selected.id), entry];
+    const nextExpenses = editingExpenseId
+      ? expenseFor(selected.id).map((item) =>
+          item.id === editingExpenseId ? entry : item,
+        )
+      : [...expenseFor(selected.id), entry];
     setSaving(true);
     let firstSaved = false;
     let uploadedAttachment: ProjectAttachment | undefined;
     try {
       if (demo) updateDemoExpense(previous, entry);
-      const saved = demo ? selected : await saveProjectExpense(user!, selected, entry, viewAsUid);
+      const result = demo
+        ? { project: selected, expenses: nextExpenses }
+        : await saveProjectExpense(user!, selected, entry, viewAsUid);
+      const saved = result.project;
       firstSaved = true;
-      setProjects((current) => current.map((item) => item.id === saved.id ? saved : item));
-      setExpenses((current) => [...current.filter((item) => !item.id.startsWith(`pexp_${selected.id}_`)), ...nextExpenses]);
+      setProjects((current) =>
+        current.map((item) => (item.id === saved.id ? saved : item)),
+      );
+      setExpenses((current) => [
+        ...current.filter(
+          (item) => !item.id.startsWith(`pexp_${selected.id}_`),
+        ),
+        ...result.expenses,
+      ]);
       if (pendingFile && !demo && user) {
-        uploadedAttachment = await uploadProjectAttachment(user, selected.id, entry.id, pendingFile, viewAsUid);
-        const withAttachment = nextExpenses.map((item) => item.id === entry.id ? { ...item, attachment: uploadedAttachment } : item);
-        const savedWithAttachment = await saveProjectExpense(user, saved, { ...entry, attachment: uploadedAttachment }, viewAsUid);
+        uploadedAttachment = await uploadProjectAttachment(
+          user,
+          selected.id,
+          entry.id,
+          pendingFile,
+          viewAsUid,
+        );
+        const attachmentResult = await saveProjectExpense(
+          user,
+          saved,
+          { ...entry, attachment: uploadedAttachment },
+          viewAsUid,
+        );
+        const savedWithAttachment = attachmentResult.project;
         uploadedAttachment = undefined;
-        setProjects((current) => current.map((item) => item.id === savedWithAttachment.id ? savedWithAttachment : item));
-        setExpenses((current) => [...current.filter((item) => !item.id.startsWith(`pexp_${selected.id}_`)), ...withAttachment]);
+        setProjects((current) =>
+          current.map((item) =>
+            item.id === savedWithAttachment.id ? savedWithAttachment : item,
+          ),
+        );
+        setExpenses((current) => [
+          ...current.filter(
+            (item) => !item.id.startsWith(`pexp_${selected.id}_`),
+          ),
+          ...attachmentResult.expenses,
+        ]);
       } else if (pendingFile && demo) {
-        const withAttachment = nextExpenses.map((item) => item.id === entry.id ? { ...item, attachment: expenseDraft.attachment } : item);
-        setExpenses((current) => [...current.filter((item) => !item.id.startsWith(`pexp_${selected.id}_`)), ...withAttachment]);
+        const withAttachment = nextExpenses.map((item) =>
+          item.id === entry.id
+            ? { ...item, attachment: expenseDraft.attachment }
+            : item,
+        );
+        setExpenses((current) => [
+          ...current.filter(
+            (item) => !item.id.startsWith(`pexp_${selected.id}_`),
+          ),
+          ...withAttachment,
+        ]);
       }
-      if (!demo && user && previous?.attachment?.file && previous.attachment.file !== (pendingFile ? undefined : entry.attachment?.file)) {
-        void deleteProjectAttachment(user, selected.id, previous.id, previous.attachment, viewAsUid).catch(() => {});
+      if (
+        !demo &&
+        user &&
+        previous?.attachment?.file &&
+        previous.attachment.file !==
+          (pendingFile ? undefined : entry.attachment?.file)
+      ) {
+        void deleteProjectAttachment(
+          user,
+          selected.id,
+          previous.id,
+          previous.attachment,
+          viewAsUid,
+        ).catch(() => {});
       }
       setExpenseDraft(null);
       setEditingExpenseId(null);
@@ -474,15 +755,39 @@ export default function ProjectWorkspacePage() {
       window.dispatchEvent(new Event("finance-report-changed"));
       window.dispatchEvent(new Event("project-expenses-changed"));
     } catch (cause) {
-      if (uploadedAttachment && user) void deleteProjectAttachment(user, selected.id, entry.id, uploadedAttachment, viewAsUid).catch(() => {});
-      setError(firstSaved ? "บันทึกค่าใช้จ่ายแล้ว แต่แนบไฟล์ไม่สำเร็จ กรุณาแก้ไขรายการเพื่อลองใหม่" : saveError(cause));
-      if (firstSaved) { setExpenseDraft(null); setEditingExpenseId(null); window.dispatchEvent(new Event("finance-report-changed")); window.dispatchEvent(new Event("project-expenses-changed")); }
-    } finally { setSaving(false); }
+      if (uploadedAttachment && user)
+        void deleteProjectAttachment(
+          user,
+          selected.id,
+          entry.id,
+          uploadedAttachment,
+          viewAsUid,
+        ).catch(() => {});
+      setError(
+        firstSaved
+          ? "บันทึกค่าใช้จ่ายแล้ว แต่แนบไฟล์ไม่สำเร็จ กรุณาแก้ไขรายการเพื่อลองใหม่"
+          : saveError(cause),
+      );
+      if (firstSaved) {
+        setExpenseDraft(null);
+        setEditingExpenseId(null);
+        window.dispatchEvent(new Event("finance-report-changed"));
+        window.dispatchEvent(new Event("project-expenses-changed"));
+      }
+    } finally {
+      setSaving(false);
+    }
   };
   const attachExpenseFile = async (file?: File) => {
     if (!file) return;
-    if (file.size > 10 * 1024 * 1024) { setError("ไฟล์แนบต้องไม่เกิน 10 MB"); return; }
-    if (!/\.(pdf|png|jpe?g|webp|docx?|xlsx?)$/i.test(file.name)) { setError("รองรับ PDF รูปภาพ Word และ Excel เท่านั้น"); return; }
+    if (file.size > 10 * 1024 * 1024) {
+      setError("ไฟล์แนบต้องไม่เกิน 10 MB");
+      return;
+    }
+    if (!/\.(pdf|png|jpe?g|webp|docx?|xlsx?)$/i.test(file.name)) {
+      setError("รองรับ PDF รูปภาพ Word และ Excel เท่านั้น");
+      return;
+    }
     try {
       const dataUrl = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
@@ -490,9 +795,18 @@ export default function ProjectWorkspacePage() {
         reader.onerror = () => reject(new Error("อ่านไฟล์แนบไม่สำเร็จ"));
         reader.readAsDataURL(file);
       });
-      setExpenseDraft((current) => current ? { ...current, attachment: { name: file.name, dataUrl, pendingFile: file } } : null);
+      setExpenseDraft((current) =>
+        current
+          ? {
+              ...current,
+              attachment: { name: file.name, dataUrl, pendingFile: file },
+            }
+          : null,
+      );
       setError("");
-    } catch { setError("อ่านไฟล์แนบไม่สำเร็จ"); }
+    } catch {
+      setError("อ่านไฟล์แนบไม่สำเร็จ");
+    }
   };
   const removeExpense = async (entry: PreviewExpense) => {
     if (readOnly) return;
@@ -500,23 +814,49 @@ export default function ProjectWorkspacePage() {
     setSaving(true);
     try {
       if (demo) updateDemoExpense(entry);
-      const saved = demo ? selected : await removeProjectExpense(user!, selected, entry.id, viewAsUid);
-      setProjects((current) => current.map((item) => item.id === saved.id ? saved : item));
+      const saved = demo
+        ? selected
+        : await removeProjectExpense(user!, selected, entry.id, viewAsUid);
+      setProjects((current) =>
+        current.map((item) => (item.id === saved.id ? saved : item)),
+      );
       setExpenses((current) => current.filter((item) => item.id !== entry.id));
       window.dispatchEvent(new Event("finance-report-changed"));
       window.dispatchEvent(new Event("project-expenses-changed"));
-      if (!demo && user && entry.attachment?.file) void deleteProjectAttachment(user, selected.id, entry.id, entry.attachment, viewAsUid).catch(() => {});
+      if (!demo && user && entry.attachment?.file)
+        void deleteProjectAttachment(
+          user,
+          selected.id,
+          entry.id,
+          entry.attachment,
+          viewAsUid,
+        ).catch(() => {});
       setError("");
-    } catch (cause) { setError(saveError(cause)); }
-    finally { setSaving(false); }
+    } catch (cause) {
+      setError(saveError(cause));
+    } finally {
+      setSaving(false);
+    }
   };
   const openExpenseAttachment = async (entry: PreviewExpense) => {
     if (!selected || !entry.attachment) return;
     try {
       if (entry.attachment.dataUrl) {
-        const link = document.createElement("a"); link.href = entry.attachment.dataUrl; link.download = entry.attachment.name; link.click();
-      } else if (user) await downloadProjectAttachment(user, selected.id, entry.id, entry.attachment, viewAsUid);
-    } catch { setError("ดาวน์โหลดเอกสารแนบไม่สำเร็จ"); }
+        const link = document.createElement("a");
+        link.href = entry.attachment.dataUrl;
+        link.download = entry.attachment.name;
+        link.click();
+      } else if (user)
+        await downloadProjectAttachment(
+          user,
+          selected.id,
+          entry.id,
+          entry.attachment,
+          viewAsUid,
+        );
+    } catch {
+      setError("ดาวน์โหลดเอกสารแนบไม่สำเร็จ");
+    }
   };
 
   if (loading) return null;
@@ -531,11 +871,38 @@ export default function ProjectWorkspacePage() {
           {error}
         </p>
       )}
+      {sourceFilter && (
+        <div className="rounded-xl border border-blue-300 bg-blue-50 p-4 text-sm text-blue-900 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-200">
+          <p>
+            รายการโครงการที่เชื่อมจากรายงานวันที่ {sourceDate || "ทุกวัน"} ·{" "}
+            {sourceCategory || "ทุกประเภทเงิน"}
+          </p>
+          <p className="mt-1 text-xs">
+            แสดงรายการที่ตรงกับวันที่และประเภทเงิน
+            หากรายการถูกลบแล้วจะไม่พบต้นทางเดิม
+          </p>
+          <button
+            type="button"
+            className="mt-2 font-semibold underline"
+            onClick={() => {
+              setSourceParams({});
+              setSelectedId("");
+            }}
+          >
+            แสดงทุกโครงการ
+          </button>
+        </div>
+      )}
       {selected ? (
         <div className="space-y-5">
           <button
             type="button"
-            onClick={() => setSelectedId("")}
+            onClick={() => {
+              setSelectedId("");
+              const next = new URLSearchParams(sourceParams);
+              next.delete("projectId");
+              setSourceParams(next);
+            }}
             className="flex items-center gap-2 text-sm font-semibold text-blue-600"
           >
             <ArrowLeft size={16} />
@@ -555,7 +922,13 @@ export default function ProjectWorkspacePage() {
               <div className="flex gap-2">
                 <button
                   type="button"
-                  title={readOnly ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน" : undefined} disabled={readOnly} onClick={() => openEditor(selected)}
+                  title={
+                    readOnly
+                      ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน"
+                      : undefined
+                  }
+                  disabled={readOnly}
+                  onClick={() => openEditor(selected)}
                   className={`${button} border border-slate-200 dark:border-slate-700`}
                 >
                   <Pencil size={16} />
@@ -563,7 +936,13 @@ export default function ProjectWorkspacePage() {
                 </button>
                 <button
                   type="button"
-                  title={readOnly ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน" : undefined} disabled={readOnly} onClick={() => void removeProject(selected)}
+                  title={
+                    readOnly
+                      ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน"
+                      : undefined
+                  }
+                  disabled={readOnly}
+                  onClick={() => void removeProject(selected)}
                   className={`${button} border border-rose-200 text-rose-600 dark:border-rose-900`}
                 >
                   <Trash2 size={16} />
@@ -592,10 +971,18 @@ export default function ProjectWorkspacePage() {
           <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(20rem,0.9fr)]">
             <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
               <div className="flex items-center justify-between">
-                <h4 data-tour="project-activities" className="font-bold">กิจกรรมและแหล่งเงิน</h4>
+                <h4 data-tour="project-activities" className="font-bold">
+                  กิจกรรมและแหล่งเงิน
+                </h4>
                 <button
                   type="button"
-                  title={readOnly ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน" : undefined} disabled={readOnly} onClick={() => openEditor(selected)}
+                  title={
+                    readOnly
+                      ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน"
+                      : undefined
+                  }
+                  disabled={readOnly}
+                  onClick={() => openEditor(selected)}
                   className="text-sm font-semibold text-blue-600"
                 >
                   + เพิ่มกิจกรรม
@@ -627,12 +1014,21 @@ export default function ProjectWorkspacePage() {
             <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h4 data-tour="project-expense-list" className="font-bold">ค่าใช้จ่ายรายกิจกรรม</h4>
-                  <p className="text-sm text-slate-500">บันทึกแล้วเชื่อมทะเบียนรายจ่ายและรายงานเงินคงเหลือประจำวัน</p>
+                  <h4 data-tour="project-expense-list" className="font-bold">
+                    ค่าใช้จ่ายรายกิจกรรม
+                  </h4>
+                  <p className="text-sm text-slate-500">
+                    บันทึกแล้วเชื่อมทะเบียนรายจ่ายและรายงานเงินคงเหลือประจำวัน
+                  </p>
                 </div>
                 <button
                   type="button"
-                  title={readOnly ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน" : undefined} disabled={readOnly || !firstFundedActivity || saving}
+                  title={
+                    readOnly
+                      ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน"
+                      : undefined
+                  }
+                  disabled={readOnly || !firstFundedActivity || saving}
                   onClick={() => {
                     setEditingExpenseId(null);
                     setExpenseDraft({
@@ -657,45 +1053,117 @@ export default function ProjectWorkspacePage() {
                   เพิ่มค่าใช้จ่าย
                 </button>
               </div>
-              {viewExpenseFor(selected.id).length ? (
-                viewExpenseFor(selected.id).map((entry) => (
-                  <div
-                    key={entry.id}
-                    className="mt-3 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <span className="text-xs text-slate-500">
-                        {entry.date}
-                      </span>
-                      <strong className="shrink-0 tabular-nums text-rose-600 dark:text-rose-400">
-                        − {money(entry.amount)} บาท
-                      </strong>
-                    </div>
-                    <p className="mt-2 font-semibold">
-                      {
-                        selected.activities.find((activity) =>
-                          entry.id.startsWith(
-                            projectExpenseId(selected.id, activity.id),
-                          ),
-                        )?.name
-                      }{" "}
-                      · {entry.description}
-                    </p>
-                    <p className="mt-1 text-xs text-slate-500">
-                      {entry.category} · {entry.account === "cash" ? "เงินสด" : entry.account === "bank" ? "เงินฝากธนาคาร" : entry.account === "government" ? "เงินฝากส่วนราชการผู้เบิก" : "ยังไม่เชื่อมทะเบียนรายจ่าย · กดแก้ไขเพื่อเลือกช่องทาง"}
-                    </p>
-                    <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 dark:border-slate-700">
-                      {entry.attachment && <button type="button" onClick={() => void openExpenseAttachment(entry)} className="inline-flex min-w-0 items-center gap-1 text-xs font-semibold text-blue-600"><Paperclip size={14}/><span className="max-w-44 truncate">{entry.attachment.name}</span></button>}
-                      <div className="ml-auto flex gap-2">
-                        <button type="button" title={readOnly ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน" : undefined} disabled={readOnly || entry.id.endsWith("_preview")} onClick={() => { setEditingExpenseId(entry.id); setExpenseDraft({ activityId: entry.activityId, allocationId: entry.allocationId, date: entry.date, category: entry.category, account: entry.account || "", description: entry.description, amount: money(entry.amount), documentNo: entry.documentNo, attachment: entry.attachment }); setError(""); }} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-blue-600 disabled:opacity-40 dark:border-slate-700"><Pencil size={14}/>แก้ไข</button>
-                        <button type="button" title={readOnly ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน" : undefined} disabled={readOnly || saving || entry.id.endsWith("_preview")} onClick={() => void removeExpense(entry)} className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs font-semibold text-rose-600 disabled:opacity-40 dark:border-rose-900"><Trash2 size={14}/>ลบ</button>
+              {viewExpenseFor(selected.id).filter(
+                (entry) => !sourceFilter || matchesSource(entry),
+              ).length ? (
+                viewExpenseFor(selected.id)
+                  .filter((entry) => !sourceFilter || matchesSource(entry))
+                  .map((entry) => (
+                    <div
+                      key={entry.id}
+                      className="mt-3 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <span className="text-xs text-slate-500">
+                          {entry.date}
+                        </span>
+                        <strong className="shrink-0 tabular-nums text-rose-600 dark:text-rose-400">
+                          − {money(entry.amount)} บาท
+                        </strong>
+                      </div>
+                      <p className="mt-2 font-semibold">
+                        {
+                          selected.activities.find((activity) =>
+                            entry.id.startsWith(
+                              projectExpenseId(selected.id, activity.id),
+                            ),
+                          )?.name
+                        }{" "}
+                        · {entry.description}
+                      </p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        {entry.category} ·{" "}
+                        {entry.account === "cash"
+                          ? "เงินสด"
+                          : entry.account === "bank"
+                            ? "เงินฝากธนาคาร"
+                            : entry.account === "government"
+                              ? "เงินฝากส่วนราชการผู้เบิก"
+                              : "ยังไม่เชื่อมทะเบียนรายจ่าย · กดแก้ไขเพื่อเลือกช่องทาง"}
+                      </p>
+                      <TransactionAuthorLine
+                        entry={entry}
+                        viewAsUid={viewAsUid}
+                      />
+                      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 dark:border-slate-700">
+                        {entry.attachment && (
+                          <button
+                            type="button"
+                            onClick={() => void openExpenseAttachment(entry)}
+                            className="inline-flex min-w-0 items-center gap-1 text-xs font-semibold text-blue-600"
+                          >
+                            <Paperclip size={14} />
+                            <span className="max-w-44 truncate">
+                              {entry.attachment.name}
+                            </span>
+                          </button>
+                        )}
+                        <div className="ml-auto flex gap-2">
+                          <button
+                            type="button"
+                            title={
+                              readOnly
+                                ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน"
+                                : undefined
+                            }
+                            disabled={readOnly || entry.id.endsWith("_preview")}
+                            onClick={() => {
+                              setEditingExpenseId(entry.id);
+                              setExpenseDraft({
+                                activityId: entry.activityId,
+                                allocationId: entry.allocationId,
+                                date: entry.date,
+                                category: entry.category,
+                                account: entry.account || "",
+                                description: entry.description,
+                                amount: money(entry.amount),
+                                documentNo: entry.documentNo,
+                                attachment: entry.attachment,
+                              });
+                              setError("");
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-blue-600 disabled:opacity-40 dark:border-slate-700"
+                          >
+                            <Pencil size={14} />
+                            แก้ไข
+                          </button>
+                          <button
+                            type="button"
+                            title={
+                              readOnly
+                                ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน"
+                                : undefined
+                            }
+                            disabled={
+                              readOnly ||
+                              saving ||
+                              entry.id.endsWith("_preview")
+                            }
+                            onClick={() => void removeExpense(entry)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs font-semibold text-rose-600 disabled:opacity-40 dark:border-rose-900"
+                          >
+                            <Trash2 size={14} />
+                            ลบ
+                          </button>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))
+                  ))
               ) : (
                 <p className="mt-5 text-center text-sm text-slate-500">
-                  ยังไม่มีค่าใช้จ่าย
+                  {sourceFilter
+                    ? "ไม่พบค่าใช้จ่ายต้นทางที่ตรงกับวันที่และประเภทเงิน"
+                    : "ยังไม่มีค่าใช้จ่าย"}
                 </p>
               )}
             </section>
@@ -704,45 +1172,177 @@ export default function ProjectWorkspacePage() {
       ) : (
         <>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div><h2 className="text-xl font-bold">รายการโครงการ</h2><p className="text-sm text-slate-500">{yearProjects.length} โครงการในปีงบประมาณ {fiscalYear}</p></div>
+            <div>
+              <h2 className="text-xl font-bold">รายการโครงการ</h2>
+              <p className="text-sm text-slate-500">
+                {yearProjects.length} โครงการในปีงบประมาณ {fiscalYear}
+              </p>
+            </div>
             <div className="flex flex-wrap gap-2">
-              <input ref={fileRef} type="file" accept=".xlsx,.xls" className="hidden" onChange={(event) => void readFile(event.target.files?.[0])}/>
-              <button type="button" title={readOnly ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน" : undefined} disabled={readOnly} onClick={() => fileRef.current?.click()} className={`${button} border border-blue-200 text-blue-700 dark:border-blue-900 dark:text-blue-300`}><FileSpreadsheet size={17}/>นำเข้า Excel</button>
-              <button type="button" data-tour="project-create" title={readOnly ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน" : undefined} disabled={readOnly} onClick={() => openEditor()} className={`${button} bg-blue-600 text-white`}><Plus size={17}/>เพิ่มโครงการ</button>
+              <input
+                ref={fileRef}
+                type="file"
+                accept=".xlsx,.xls"
+                className="hidden"
+                onChange={(event) => void readFile(event.target.files?.[0])}
+              />
+              <button
+                type="button"
+                title={
+                  readOnly
+                    ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน"
+                    : undefined
+                }
+                disabled={readOnly}
+                onClick={() => fileRef.current?.click()}
+                className={`${button} border border-blue-200 text-blue-700 dark:border-blue-900 dark:text-blue-300`}
+              >
+                <FileSpreadsheet size={17} />
+                นำเข้า Excel
+              </button>
+              <button
+                type="button"
+                data-tour="project-create"
+                title={
+                  readOnly
+                    ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน"
+                    : undefined
+                }
+                disabled={readOnly}
+                onClick={() => openEditor()}
+                className={`${button} bg-blue-600 text-white`}
+              >
+                <Plus size={17} />
+                เพิ่มโครงการ
+              </button>
             </div>
           </div>
-          <section aria-label="สรุปงบโครงการ" className="grid gap-3 sm:grid-cols-3">
-            {[["วงเงินตามแผน", plannedTotal, "border-blue-500 dark:border-t-blue-500", "text-blue-600 dark:text-blue-300"], ["ใช้จ่ายแล้ว", spentTotal, "border-rose-400 dark:border-t-rose-400", "text-rose-600 dark:text-rose-300"], ["คงเหลือตามแผน", plannedTotal - spentTotal, "border-emerald-400 dark:border-t-emerald-400", "text-emerald-700 dark:text-emerald-300"]].map(([label, value, border, color], index) => <div key={label} data-tour={index === 0 ? "project-summary" : undefined} className={`min-w-0 rounded-2xl border border-slate-200 border-t-4 ${border} bg-white p-4 dark:border-slate-800 dark:bg-slate-900`}><p className="text-sm text-slate-500">{label}</p><p className={`mt-2 text-xl font-bold tabular-nums sm:text-2xl ${color}`}>{money(Number(value))} <span className="text-sm font-medium">บาท</span></p></div>)}
+          <section
+            aria-label="สรุปงบโครงการ"
+            className="grid gap-3 sm:grid-cols-3"
+          >
+            {[
+              [
+                "วงเงินตามแผน",
+                plannedTotal,
+                "border-blue-500 dark:border-t-blue-500",
+                "text-blue-600 dark:text-blue-300",
+              ],
+              [
+                "ใช้จ่ายแล้ว",
+                spentTotal,
+                "border-rose-400 dark:border-t-rose-400",
+                "text-rose-600 dark:text-rose-300",
+              ],
+              [
+                "คงเหลือตามแผน",
+                plannedTotal - spentTotal,
+                "border-emerald-400 dark:border-t-emerald-400",
+                "text-emerald-700 dark:text-emerald-300",
+              ],
+            ].map(([label, value, border, color], index) => (
+              <div
+                key={label}
+                data-tour={index === 0 ? "project-summary" : undefined}
+                className={`min-w-0 rounded-2xl border border-slate-200 border-t-4 ${border} bg-white p-4 dark:border-slate-800 dark:bg-slate-900`}
+              >
+                <p className="text-sm text-slate-500">{label}</p>
+                <p
+                  className={`mt-2 text-xl font-bold tabular-nums sm:text-2xl ${color}`}
+                >
+                  {money(Number(value))}{" "}
+                  <span className="text-sm font-medium">บาท</span>
+                </p>
+              </div>
+            ))}
           </section>
           <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-bold">ใช้จ่ายจากประเภทเงิน</h3>
-              <span className="text-xs text-slate-500">{fundReportDate ? `อ้างอิงรายงานเงินคงเหลือประจำวันที่ ${thaiDate(fundReportDate)}` : "ยังไม่มีรายงานเงินคงเหลือประจำวัน"}</span>
+              <span className="text-xs text-slate-500">
+                {fundReportDate
+                  ? `อ้างอิงรายงานเงินคงเหลือประจำวันที่ ${thaiDate(fundReportDate)}`
+                  : "ยังไม่มีรายงานเงินคงเหลือประจำวัน"}
+              </span>
             </div>
-            <p className="mt-1 text-xs text-slate-500">เทียบยอดใช้ในโครงการกับยอดคงเหลือล่าสุด รวมเงินสด เงินฝากธนาคาร และเงินฝากส่วนราชการผู้เบิก</p>
             {categoryUsage.length ? (
               <div className="mt-3 grid gap-3 lg:grid-cols-2">
-                {categoryUsage.map(({ category, total, spent, remaining, usedPercent }) => (
-                  <div key={category} className="min-w-0 rounded-xl bg-slate-50 px-4 py-4 dark:bg-slate-800">
-                    <p className="font-semibold" title={category}>{category}</p>
-                    {remaining === null ? <p className="mt-3 text-sm text-slate-500">ไม่พบประเภทเงินนี้ในรายงานล่าสุด</p> : <>
-                      <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2">
-                        <span className="text-sm text-slate-500">คงเหลือในรายงาน</span>
-                        <strong className="text-xl tabular-nums text-emerald-700 dark:text-emerald-300">{money(remaining)} <span className="text-sm font-medium">บาท</span></strong>
-                      </div>
-                      <div className="mt-3 grid gap-1 text-sm tabular-nums sm:grid-cols-2">
-                        <span className="font-semibold text-rose-600 dark:text-rose-300">ใช้ในโครงการ {usedPercent.toFixed(1)}% <span className="font-normal">({money(spent)} บาท)</span></span>
-                        <span className="font-semibold text-emerald-700 dark:text-emerald-300 sm:text-right">เหลือ {total && total > 0 ? Math.max(0, remaining / total * 100).toFixed(1) : "0.0"}%</span>
-                      </div>
-                      <div role="meter" aria-label={`${category} ใช้ในโครงการ`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.max(0, usedPercent))} aria-valuetext={`ใช้ในโครงการ ${usedPercent.toFixed(1)}% คงเหลือ ${money(remaining)} บาท`} className="mt-2 flex h-2.5 overflow-hidden rounded-full bg-emerald-400 dark:bg-emerald-600">
-                        <div className="h-full bg-rose-500 transition-[width]" style={{ width: `${Math.min(100, Math.max(0, usedPercent))}%` }} />
-                      </div>
-                      <p className="mt-2 text-xs text-slate-500">ยอดอ้างอิง {money(total || 0)} บาท = คงเหลือล่าสุด + ใช้ในโครงการถึงวันที่รายงาน</p>
-                    </>}
-                  </div>
-                ))}
+                {categoryUsage.map(
+                  ({ category, total, spent, remaining, usedPercent }) => (
+                    <div
+                      key={category}
+                      className="min-w-0 rounded-xl bg-slate-50 px-4 py-4 dark:bg-slate-800"
+                    >
+                      <p className="font-semibold" title={category}>
+                        {category}
+                      </p>
+                      {remaining === null ? (
+                        <p className="mt-3 text-sm text-slate-500">
+                          ไม่พบประเภทเงินนี้ในรายงานล่าสุด
+                        </p>
+                      ) : (
+                        <>
+                          <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2">
+                            <span className="text-sm text-slate-500">
+                              คงเหลือในรายงาน
+                            </span>
+                            <strong className="text-xl tabular-nums text-emerald-700 dark:text-emerald-300">
+                              {money(remaining)}{" "}
+                              <span className="text-sm font-medium">บาท</span>
+                            </strong>
+                          </div>
+                          <div className="mt-3 grid gap-1 text-sm tabular-nums sm:grid-cols-2">
+                            <span className="font-semibold text-rose-600 dark:text-rose-300">
+                              ใช้ในโครงการ {usedPercent.toFixed(1)}%{" "}
+                              <span className="font-normal">
+                                ({money(spent)} บาท)
+                              </span>
+                            </span>
+                            <span className="font-semibold text-emerald-700 dark:text-emerald-300 sm:text-right">
+                              เหลือ{" "}
+                              {total && total > 0
+                                ? Math.max(
+                                    0,
+                                    (remaining / total) * 100,
+                                  ).toFixed(1)
+                                : "0.0"}
+                              %
+                            </span>
+                          </div>
+                          <div
+                            role="meter"
+                            aria-label={`${category} ใช้ในโครงการ`}
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                            aria-valuenow={Math.min(
+                              100,
+                              Math.max(0, usedPercent),
+                            )}
+                            aria-valuetext={`ใช้ในโครงการ ${usedPercent.toFixed(1)}% คงเหลือ ${money(remaining)} บาท`}
+                            className="mt-2 flex h-2.5 overflow-hidden rounded-full bg-emerald-400 dark:bg-emerald-600"
+                          >
+                            <div
+                              className="h-full bg-rose-500 transition-[width]"
+                              style={{
+                                width: `${Math.min(100, Math.max(0, usedPercent))}%`,
+                              }}
+                            />
+                          </div>
+                          <p className="mt-2 text-xs text-slate-500">
+                            ยอดอ้างอิง {money(total || 0)} บาท = คงเหลือล่าสุด +
+                            ใช้ในโครงการถึงวันที่รายงาน
+                          </p>
+                        </>
+                      )}
+                    </div>
+                  ),
+                )}
               </div>
-            ) : <p className="mt-3 text-sm text-slate-500">ยังไม่มีประเภทเงินที่ใช้ในโครงการ</p>}
+            ) : (
+              <p className="mt-3 text-sm text-slate-500">
+                ยังไม่มีประเภทเงินที่ใช้ในโครงการ
+              </p>
+            )}
           </section>
           <section className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 md:grid-cols-[minmax(12rem,16rem)_minmax(0,1fr)]">
             <select
@@ -757,14 +1357,25 @@ export default function ProjectWorkspacePage() {
                 <option key={item}>{item}</option>
               ))}
             </select>
-            <label className="flex min-w-0 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-slate-800"><Search size={18} className="shrink-0 text-slate-400"/><input aria-label="ค้นหาโครงการ" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="ค้นหาโครงการหรือผู้รับผิดชอบ" className="w-full min-w-0 bg-transparent py-2.5 outline-none"/></label>
+            <label className="flex min-w-0 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-slate-800">
+              <Search size={18} className="shrink-0 text-slate-400" />
+              <input
+                aria-label="ค้นหาโครงการ"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="ค้นหาโครงการหรือผู้รับผิดชอบ"
+                className="w-full min-w-0 bg-transparent py-2.5 outline-none"
+              />
+            </label>
           </section>
           <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
             {visible.length ? (
               visible.map((project) => (
                 <button
                   key={project.id}
-                  data-tour={project.id === visible[0]?.id ? "project-open" : undefined}
+                  data-tour={
+                    project.id === visible[0]?.id ? "project-open" : undefined
+                  }
                   type="button"
                   onClick={() => setSelectedId(project.id)}
                   className="grid w-full gap-2 border-b border-slate-100 p-4 text-left hover:bg-blue-50 dark:border-slate-800 dark:hover:bg-blue-950/30 lg:grid-cols-[minmax(0,1fr)_7rem_16rem] lg:items-center"
@@ -780,8 +1391,13 @@ export default function ProjectWorkspacePage() {
                     {project.activities.length} กิจกรรม
                   </span>
                   <span className="lg:text-right">
-                    <strong className="block tabular-nums text-blue-700 dark:text-blue-300">วงเงิน {money(projectBudget(project))} บาท</strong>
-                    <small className="mt-1 block text-slate-500">ใช้แล้ว {money(spent(project.id))} · คงเหลือ {money(projectBudget(project) - spent(project.id))} บาท</small>
+                    <strong className="block tabular-nums text-blue-700 dark:text-blue-300">
+                      วงเงิน {money(projectBudget(project))} บาท
+                    </strong>
+                    <small className="mt-1 block text-slate-500">
+                      ใช้แล้ว {money(spent(project.id))} · คงเหลือ{" "}
+                      {money(projectBudget(project) - spent(project.id))} บาท
+                    </small>
                   </span>
                 </button>
               ))
@@ -869,10 +1485,16 @@ export default function ProjectWorkspacePage() {
             data-tour="tour-active-modal"
             role="dialog"
             aria-modal="true"
-            aria-label={editingExpenseId ? "แก้ไขค่าใช้จ่าย" : "เพิ่มค่าใช้จ่าย"}
+            aria-label={
+              editingExpenseId ? "แก้ไขค่าใช้จ่าย" : "เพิ่มค่าใช้จ่าย"
+            }
             className="max-h-[100dvh] w-full overflow-y-auto rounded-t-3xl bg-white p-4 dark:bg-slate-900 sm:max-h-[92dvh] sm:max-w-4xl sm:rounded-3xl sm:p-6"
           >
-            <h3 className="text-xl font-bold">{editingExpenseId ? "แก้ไขค่าใช้จ่ายกิจกรรม" : "เพิ่มค่าใช้จ่ายกิจกรรม"}</h3>
+            <h3 className="text-xl font-bold">
+              {editingExpenseId
+                ? "แก้ไขค่าใช้จ่ายกิจกรรม"
+                : "เพิ่มค่าใช้จ่ายกิจกรรม"}
+            </h3>
             <div className="mt-4 grid gap-x-5 gap-y-3 md:grid-cols-2">
               <label className="block min-w-0 md:col-span-2">
                 กิจกรรม
@@ -913,7 +1535,10 @@ export default function ProjectWorkspacePage() {
                   }
                 />
               </label>
-              <label data-tour="project-expense-amount" className="block min-w-0">
+              <label
+                data-tour="project-expense-amount"
+                className="block min-w-0"
+              >
                 จำนวนเงิน
                 <input
                   type="text"
@@ -980,7 +1605,16 @@ export default function ProjectWorkspacePage() {
               )}
               <label className="block min-w-0">
                 จ่ายจากช่องทาง
-                <select value={expenseDraft.account} onChange={(event) => setExpenseDraft({ ...expenseDraft, account: event.target.value as ExpenseDraft["account"] })} className={input}>
+                <select
+                  value={expenseDraft.account}
+                  onChange={(event) =>
+                    setExpenseDraft({
+                      ...expenseDraft,
+                      account: event.target.value as ExpenseDraft["account"],
+                    })
+                  }
+                  className={input}
+                >
                   <option value="">เลือกช่องทางที่หักยอด</option>
                   <option value="cash">เงินสด</option>
                   <option value="bank">เงินฝากธนาคาร</option>
@@ -1014,10 +1648,38 @@ export default function ProjectWorkspacePage() {
                 />
               </label>
               <div className="min-w-0 md:col-span-2">
-                <label className="block text-sm font-semibold">เอกสารแนบ (ถ้ามี)
-                  <input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx" onChange={(event) => { void attachExpenseFile(event.target.files?.[0]); event.target.value = ""; }} className={`${input} text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-blue-50 file:px-3 file:py-1.5 file:font-semibold file:text-blue-700 dark:file:bg-blue-950 dark:file:text-blue-200`}/>
+                <label className="block text-sm font-semibold">
+                  เอกสารแนบ (ถ้ามี)
+                  <input
+                    type="file"
+                    accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx"
+                    onChange={(event) => {
+                      void attachExpenseFile(event.target.files?.[0]);
+                      event.target.value = "";
+                    }}
+                    className={`${input} text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-blue-50 file:px-3 file:py-1.5 file:font-semibold file:text-blue-700 dark:file:bg-blue-950 dark:file:text-blue-200`}
+                  />
                 </label>
-                {expenseDraft.attachment && <div className="mt-2 flex items-center gap-2 text-sm"><Paperclip size={16}/><span className="min-w-0 truncate">{expenseDraft.attachment.name}</span><button type="button" onClick={() => setExpenseDraft({ ...expenseDraft, attachment: undefined })} className="shrink-0 font-semibold text-rose-600">นำออก</button></div>}
+                {expenseDraft.attachment && (
+                  <div className="mt-2 flex items-center gap-2 text-sm">
+                    <Paperclip size={16} />
+                    <span className="min-w-0 truncate">
+                      {expenseDraft.attachment.name}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpenseDraft({
+                          ...expenseDraft,
+                          attachment: undefined,
+                        })
+                      }
+                      className="shrink-0 font-semibold text-rose-600"
+                    >
+                      นำออก
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
             <div className="mt-4 rounded-xl bg-blue-50 p-3 text-sm text-blue-900 dark:bg-blue-950 dark:text-blue-200 sm:p-4">
@@ -1041,7 +1703,11 @@ export default function ProjectWorkspacePage() {
             <div className="mt-5 flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => { setExpenseDraft(null); setEditingExpenseId(null); setError(""); }}
+                onClick={() => {
+                  setExpenseDraft(null);
+                  setEditingExpenseId(null);
+                  setError("");
+                }}
                 className={`${button} border border-slate-200`}
               >
                 ยกเลิก
@@ -1049,10 +1715,20 @@ export default function ProjectWorkspacePage() {
               <button
                 type="button"
                 onClick={() => void saveExpense()}
-                disabled={saving || (tourActive && selected.id === "tour-project")}
+                disabled={
+                  saving || (tourActive && selected.id === "tour-project")
+                }
                 className={`${button} bg-blue-600 text-white disabled:opacity-40`}
               >
-                {tourActive && selected.id === "tour-project" ? "ตัวอย่าง ไม่บันทึก" : saving ? "กำลังบันทึก..." : editingExpenseId ? "บันทึกการแก้ไข" : demo ? "เพิ่มในตัวอย่าง" : "บันทึกค่าใช้จ่าย"}
+                {tourActive && selected.id === "tour-project"
+                  ? "ตัวอย่าง ไม่บันทึก"
+                  : saving
+                    ? "กำลังบันทึก..."
+                    : editingExpenseId
+                      ? "บันทึกการแก้ไข"
+                      : demo
+                        ? "เพิ่มในตัวอย่าง"
+                        : "บันทึกค่าใช้จ่าย"}
               </button>
             </div>
           </section>
@@ -1061,5 +1737,3 @@ export default function ProjectWorkspacePage() {
     </div>
   );
 }
-
-

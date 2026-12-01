@@ -10,9 +10,15 @@
     "test:api-requests": "node --test scripts/check-api-requests.mjs",
     "preview": "vite preview",
     "test:school-invitations": "node --test scripts/check-school-invitations.mjs",
-    "test:user-promotions": "node --test scripts/check-user-promotions.mjs"
+    "test:user-promotions": "node --test scripts/check-user-promotions.mjs",
+    "test:deploy": "node --test scripts/check-deployment-guard.mjs",
+    "test:print": "node scripts/verify-report-print.mjs",
+    "test:ai-word": "node scripts/verify-ai-word-editor.mjs",
+    "deploy:safe": "npm run build && node scripts/deployment-guard.mjs deploy"
   },
   "dependencies": {
+    "@docx-editor.dev/core": "2.39.0",
+    "@docx-editor.dev/react": "2.39.0",
     "@tailwindcss/vite": "^4.3.5",
     "axios": "^1.21.0",
     "docx": "^9.15.3",
@@ -20,6 +26,7 @@
     "firebase": "^13.2.0",
     "html-to-image": "^1.11.13",
     "jspdf": "^4.2.1",
+    "jszip": "3.10.2",
     "lucide-react": "^1.70.0",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
@@ -30,6 +37,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "1.58.2",
     "@types/node": "^24.19.2",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.0",

@@ -1,3 +1,4 @@
+import { useFeedbackState } from "../../shared/funtion/useFeedbackState";
 import { useFinanceReadOnly } from "../../shared/FinanceAccess";
 import { scopedStorage } from "../../shared/funtion/scopedStorage";
 import { useEffect, useState } from "react";
@@ -63,16 +64,33 @@ export default function VoucherEvidencePage({
   useEffect(() => {
     if (demo || !user) return;
     let active = true;
-    void loadCashbookEntries(user, viewAsUid).then((remote) => {
-      if (!active) return;
-      const local = readJson<Entry[]>(`school-cashbook:${school}`, []);
-      const linked = readJson<string[]>(`school-cashbook:${school}:linked-ids`, []);
-      const remoteIds = new Set(remote.map((entry) => entry.id));
-      const legacy = local.filter((entry) => !remoteIds.has(entry.id) && !linked.includes(entry.id));
-      const localById = new Map(local.map((entry) => [entry.id, entry]));
-      setEntries([...legacy, ...remote.map((entry) => ({ ...entry, attachment: localById.get(entry.id)?.attachment }))].filter((entry) => fiscalYearOf(entry.date) === fiscalYear));
-    }).catch(() => {});
-    return () => { active = false; };
+    void loadCashbookEntries(user, viewAsUid)
+      .then((remote) => {
+        if (!active) return;
+        const local = readJson<Entry[]>(`school-cashbook:${school}`, []);
+        const linked = readJson<string[]>(
+          `school-cashbook:${school}:linked-ids`,
+          [],
+        );
+        const remoteIds = new Set(remote.map((entry) => entry.id));
+        const legacy = local.filter(
+          (entry) => !remoteIds.has(entry.id) && !linked.includes(entry.id),
+        );
+        const localById = new Map(local.map((entry) => [entry.id, entry]));
+        setEntries(
+          [
+            ...legacy,
+            ...remote.map((entry) => ({
+              ...entry,
+              attachment: localById.get(entry.id)?.attachment,
+            })),
+          ].filter((entry) => fiscalYearOf(entry.date) === fiscalYear),
+        );
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, [school, fiscalYear, user, viewAsUid, demo]);
   const [vouchers, setVouchers] = useState<Record<string, Voucher>>(() =>
     readJson<Record<string, Voucher>>(key(school), {}),
@@ -81,22 +99,32 @@ export default function VoucherEvidencePage({
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<Entry | null>(null);
   const [draft, setDraft] = useState<Voucher | null>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useFeedbackState("error");
   const [preview, setPreview] = useState<Entry | null>(null);
-  const tourEntry: Entry = { id: "tour-voucher", date: new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Bangkok" }), kind: "expense", category: "เงินอุดหนุนค่าใช้จ่ายรายหัว", account: "bank", documentNo: "จ.001/2570", description: "ซื้ออุปกรณ์การเรียน", amount: 1200, party: "ร้านค้าตัวอย่าง", note: "" };
-  const displayEntries = (tourActive || demo) && entries.length === 0 ? [tourEntry] : entries;
+  const tourEntry: Entry = {
+    id: "tour-voucher",
+    date: new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Bangkok" }),
+    kind: "expense",
+    category: "เงินอุดหนุนค่าใช้จ่ายรายหัว",
+    account: "bank",
+    documentNo: "จ.001/2570",
+    description: "ซื้ออุปกรณ์การเรียน",
+    amount: 1200,
+    party: "ร้านค้าตัวอย่าง",
+    note: "",
+  };
+  const displayEntries =
+    (tourActive || demo) && entries.length === 0 ? [tourEntry] : entries;
   const visible = displayEntries
-        .filter(
-          (entry) =>
-            (filter === "all" || entry.kind === filter) &&
-            (!query ||
-              `${entry.description} ${entry.documentNo} ${entry.party} ${vouchers[entry.id]?.number || ""}`
-                .toLowerCase()
-                .includes(query.toLowerCase())),
-        )
-        .sort(
-          (a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id),
-        );
+    .filter(
+      (entry) =>
+        (filter === "all" || entry.kind === filter) &&
+        (!query ||
+          `${entry.description} ${entry.documentNo} ${entry.party} ${vouchers[entry.id]?.number || ""}`
+            .toLowerCase()
+            .includes(query.toLowerCase())),
+    )
+    .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
   const count = {
     income: displayEntries.filter((e) => e.kind === "income").length,
     expense: displayEntries.filter((e) => e.kind === "expense").length,
@@ -118,7 +146,8 @@ export default function VoucherEvidencePage({
   };
   useEffect(() => {
     const showStep = (event: Event) => {
-      const detail = (event as CustomEvent<{ path: string; title: string }>).detail;
+      const detail = (event as CustomEvent<{ path: string; title: string }>)
+        .detail;
       if (detail?.path !== "/finance/vouchers") return;
       setSelected(null);
       setDraft(null);
@@ -129,7 +158,12 @@ export default function VoucherEvidencePage({
   });
   useEffect(() => {
     if (tourActive) return;
-    const timer = window.setTimeout(() => { if (selected?.id === "tour-voucher") { setSelected(null); setDraft(null); } }, 0);
+    const timer = window.setTimeout(() => {
+      if (selected?.id === "tour-voucher") {
+        setSelected(null);
+        setDraft(null);
+      }
+    }, 0);
     return () => window.clearTimeout(timer);
   }, [tourActive, selected?.id]);
   const save = () => {
@@ -180,21 +214,6 @@ export default function VoucherEvidencePage({
   const voucher = preview ? vouchers[preview.id] : null;
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-semibold">ใบสำคัญและหลักฐาน</h2>
-          <p className="mt-1 text-sm text-slate-500">
-            จัดทำใบสำคัญจากรายการรับ–จ่ายของโรงเรียน
-            และเก็บไฟล์หลักฐานไว้กับรายการ
-          </p>
-        </div>
-        <button
-          onClick={onNavigate}
-          className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-4 py-3 text-sm font-semibold text-white"
-        >
-          <FilePlus2 size={18} /> ไปบันทึกรายการ <ArrowRight size={16} />
-        </button>
-      </div>
       <div className="grid gap-3 sm:grid-cols-3">
         {[
           {
@@ -222,7 +241,9 @@ export default function VoucherEvidencePage({
           >
             <div>
               <p className="text-sm text-slate-500">{label}</p>
-              <p className="mt-2 text-3xl font-bold tabular-nums"><AnimatedNumber value={value} /></p>
+              <p className="mt-2 text-3xl font-bold tabular-nums">
+                <AnimatedNumber value={value} />
+              </p>
             </div>
             <span
               className={`grid size-12 place-items-center rounded-xl ${tone}`}
@@ -232,13 +253,16 @@ export default function VoucherEvidencePage({
           </article>
         ))}
       </div>
-      <section data-tour="voucher-list" className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+      <section
+        data-tour="voucher-list"
+        className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900"
+      >
         <div className="flex flex-wrap items-center gap-3 border-b border-slate-200 p-4 dark:border-slate-800 sm:p-5">
           <div className="mr-auto">
             <h3 className="font-semibold">รายการเอกสาร</h3>
-            <p className="text-xs text-slate-500">
+            {/* <p className="text-xs text-slate-500">
               เลือกบรรทัดเพื่อจัดทำหรือแก้ไขใบสำคัญ
-            </p>
+            </p> */}
           </div>
           <div className="flex gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800">
             {(
@@ -269,6 +293,12 @@ export default function VoucherEvidencePage({
               className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
             />
           </label>
+          <button
+            onClick={onNavigate}
+            className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-4 py-3 text-sm font-semibold text-white"
+          >
+            <FilePlus2 size={18} /> ไปบันทึกรายการ <ArrowRight size={16} />
+          </button>
         </div>
         <div className="divide-y divide-slate-100 sm:hidden dark:divide-slate-800">
           {visible.map((entry) => {
@@ -304,7 +334,13 @@ export default function VoucherEvidencePage({
                   </span>
                   <div className="flex gap-2">
                     <button
-                      title={readOnly ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน" : undefined} disabled={readOnly} onClick={() => openEditor(entry)}
+                      title={
+                        readOnly
+                          ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน"
+                          : undefined
+                      }
+                      disabled={readOnly}
+                      onClick={() => openEditor(entry)}
                       className="font-semibold text-blue-700 dark:text-blue-300"
                     >
                       {saved ? "แก้ไข" : "จัดทำ"}
@@ -396,7 +432,13 @@ export default function VoucherEvidencePage({
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-right">
                       <button
-                        title={readOnly ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน" : undefined} disabled={readOnly} onClick={() => openEditor(entry)}
+                        title={
+                          readOnly
+                            ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน"
+                            : undefined
+                        }
+                        disabled={readOnly}
+                        onClick={() => openEditor(entry)}
                         className="rounded-lg px-2 py-2 font-semibold text-blue-700 hover:bg-blue-50 dark:text-blue-300"
                       >
                         {saved ? "แก้ไข" : "จัดทำ"}
@@ -583,7 +625,15 @@ export default function VoucherEvidencePage({
                 <h3 className="font-semibold">ตัวอย่างใบสำคัญ</h3>
                 <div className="flex gap-2">
                   <button
-                    title={readOnly ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน" : undefined} disabled={readOnly} onClick={() => { if (!readOnly) window.print(); }}
+                    title={
+                      readOnly
+                        ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน"
+                        : undefined
+                    }
+                    disabled={readOnly}
+                    onClick={() => {
+                      if (!readOnly) window.print();
+                    }}
                     className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-3 py-2 text-sm text-white"
                   >
                     <Printer size={16} /> พิมพ์ / PDF

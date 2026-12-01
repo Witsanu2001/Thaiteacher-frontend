@@ -1,3 +1,4 @@
+import { useFeedbackState, useFeedbackToast } from "../../shared/funtion/useFeedbackState";
 import { useEffect, useRef, useState } from "react";
 import {
   getRedirectResult,
@@ -52,9 +53,10 @@ export default function SchoolInvitationPage() {
   const [preview, setPreview] = useState<InvitationPreview | null>(null);
   const [loading, setLoading] = useState(Boolean(token));
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useFeedbackState("error");
   const mode = preview?.billingMode;
   const [success, setSuccess] = useState(false);
+  useFeedbackToast(success ? "เข้าร่วมทีมโรงเรียนเรียบร้อยแล้ว" : "", "success");
   const [retry, setRetry] = useState(0);
   const accepting = useRef(false);
   const [dark] = useState(() => {
@@ -84,7 +86,7 @@ export default function SchoolInvitationPage() {
         "เข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่ หากเปิดผ่าน LINE หรือ Messenger ให้เปิดลิงก์ใน Safari หรือ Chrome โดยตรง",
       ),
     );
-  }, [token]);
+  }, [setError, token]);
   useEffect(() => {
     if (!token) return;
     let active = true;
@@ -119,7 +121,7 @@ export default function SchoolInvitationPage() {
       ++sequence;
       unsubscribe();
     };
-  }, [token, retry]);
+  }, [token, retry, setError]);
   async function login() {
     const storage = session();
     if (!storage || !rememberSchoolInvitation(token, storage)) {

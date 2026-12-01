@@ -1,0 +1,6 @@
+{
+  "title": "ThaiTeacher backend rollback",
+  "description": "Read revisions, probe health and update existing ThaiTeacher service traffic. Bind only on the seven named services.",
+  "stage": "GA",
+  "includedPermissions": ["run.services.get", "run.services.update", "run.revisions.get", "run.revisions.list", "run.routes.invoke"]
+}

@@ -1,3 +1,4 @@
+import { useFeedbackState } from "./funtion/useFeedbackState";
 import SchoolInvitationPage from "../modules/profile/SchoolInvitationPage";
 import WebsiteVisitTracker from "./components/WebsiteVisitTracker";
 import { useFinanceReadOnly } from "./FinanceAccess";
@@ -52,7 +53,7 @@ function AppContent({
   const contentRef = useRef<HTMLDivElement>(null);
   useRouteReveal(contentRef, location.pathname);
   const [viewing, setViewing] = useState<UserProfile | null>(null);
-  const [viewError, setViewError] = useState("");
+  const [viewError, setViewError] = useFeedbackState("error");
   const [viewBusy, setViewBusy] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [unreadChatCount, setUnreadChatCount] = useState(0);
@@ -77,7 +78,7 @@ function AppContent({
     setViewingUser(null);
     setViewing(null);
     setViewError("");
-  }, []);
+  }, [setViewError]);
   const navigate = useCallback(
     (page: string, incomeExpenseCategory?: string) => {
       if (
@@ -120,7 +121,7 @@ function AppContent({
       setMobileOpen(false);
     } catch {
       setViewError(
-        "เข้าสวมสิทธิ์ไม่สำเร็จ กรุณาตรวจสอบ users-service และลองใหม่",
+        "เข้าดูไม่สำเร็จ กรุณาตรวจสอบ users-service และลองใหม่",
       );
     } finally {
       setViewBusy(false);

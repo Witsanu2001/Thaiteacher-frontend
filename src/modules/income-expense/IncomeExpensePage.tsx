@@ -1,3 +1,6 @@
+import TransactionAuthorLine from "../../shared/components/TransactionAuthorLine";
+import { useSearchParams } from "react-router-dom";
+import { useFeedbackState } from "../../shared/funtion/useFeedbackState";
 import { useFinanceReadOnly } from "../../shared/FinanceAccess";
 import { scopedStorage } from '../../shared/funtion/scopedStorage';
 import { useEffect, useMemo, useState } from "react";
@@ -6,8 +9,8 @@ import axios from "axios";
 import { deleteCashbookEntry, loadCashbookEntries, saveCashbookEntry } from "../../config/services/cashbook.service";
 import { loadDemoReports, saveDemoReports } from "../../features/auth/demoFinanceStore";
 import { loadLoanContracts } from "../../config/services/loan-contracts.service";
-import { loanLedgerEntries } from "../loan-contracts/loanLedger";
-import type { LoanContract } from "../loan-contracts/loanContract";
+import { loanLedgerEntries } from "../loan-contracts/const/loanLedger";
+import type { LoanContract } from "../loan-contracts/const/loanContract";
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -27,10 +30,12 @@ import type { CashbookEntry as Entry, DailyReport } from '../../shared/funtion/t
 import { money } from '../../shared/funtion/money';
 import AnimatedNumber from "../../shared/components/AnimatedNumber";
 import ThaiDatePicker from "../../shared/components/ThaiDatePicker";
+
 type Draft = Omit<Entry, "id" | "amount" | "attachment"> & {
   amount: string;
   attachment?: Entry["attachment"];
 };
+
 const today = () =>
   new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Bangkok" });
 const defaultFilterDate = (fiscalYear: number, reports: DailyReport[]) =>
@@ -55,6 +60,7 @@ const accountNames = {
   bank: "เงินฝากธนาคาร",
   government: "เงินฝากส่วนราชการผู้เบิก",
 };
+
 export default function IncomeExpensePage({
   school,
   categories,
@@ -76,6 +82,9 @@ export default function IncomeExpensePage({
   demo?: boolean;
   tourActive?: boolean;
 }) {
+  const [sourceParams,setSourceParams] = useSearchParams();
+  const linkedDate = sourceParams.get("sourceDate") || "";
+  const linkedEntry = sourceParams.get("entryId") || "";
   const options = [
     ...new Set([
       ...(categories.length ? categories : ["เงินรายได้สถานศึกษา"]),
@@ -146,13 +155,13 @@ export default function IncomeExpensePage({
     "all",
   );
   const [query, setQuery] = useState("");
-  const [dateSelection, setDateSelection] = useState(() => ({ year: fiscalYear, date: defaultFilterDate(fiscalYear, reports) }));
+  const [dateSelection, setDateSelection] = useState(() => ({ year: fiscalYear, date: linkedDate || defaultFilterDate(fiscalYear, reports) }));
   const dateFilter = dateSelection.year === fiscalYear ? dateSelection.date : defaultFilterDate(fiscalYear, reports);
   const setDateFilter = (date: string) => setDateSelection({ year: fiscalYear, date });
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft>(() => empty(options[0]));
-  const [error, setError] = useState("");
+  const [error, setError] = useFeedbackState("error");
   const periodStart = dateFilter || firstDayOfFiscalYear(fiscalYear);
   const openingReport = [...reports]
     .filter((report) => report.date < periodStart)
@@ -210,6 +219,7 @@ export default function IncomeExpensePage({
     setKindFilter("all");
     setDateFilter("");
     setQuery("");
+    setSourceParams({});
   };
   const emptyMessage =
     categoryEntries.length === 0
@@ -304,6 +314,7 @@ export default function IncomeExpensePage({
         saveDemoReports([...updated.values()]);
       } else if (user) {
         const stored = await saveCashbookEntry(user, item, editing ? remoteVersions[editing] : undefined, viewAsUid);
+        Object.assign(item, {createdBy:stored.createdBy,createdAt:stored.createdAt,updatedBy:stored.updatedBy,updatedAt:stored.updatedAt});
         setRemoteVersions((current) => ({ ...current, [item.id]: stored.version }));
         try {
           const linked: string[] = JSON.parse(scopedStorage.getItem(linkedKey(school)) || "[]");
@@ -465,6 +476,7 @@ export default function IncomeExpensePage({
           </article>
         ))}
       </div>
+      {(linkedDate || linkedEntry) && <div className="rounded-xl border border-blue-300 bg-blue-50 p-4 text-sm text-blue-900 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-200"><p>รายการที่เชื่อมจากรายงานวันที่ {linkedDate || "ทุกวัน"} · {category}</p>{sourceParams.get("origin") === "balance" && <p className="mt-1 text-xs">ยอดนี้บันทึกจากตารางรายงานโดยตรง อาจไม่มีรายการรับ–จ่ายต้นทาง</p>}{linkedEntry && !loadingEntries && !categoryEntries.some(entry => entry.id === linkedEntry) && <p className="mt-1 text-xs">ไม่พบรายการต้นทาง รายนั้นอาจถูกลบแล้ว</p>}<button type="button" className="mt-2 font-semibold underline" onClick={clearFilters}>ล้างตัวกรองจากรายงาน</button></div>}
       <section data-tour="cashbook-list" className="rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <div className="grid gap-3 border-b border-slate-200 p-4 dark:border-slate-800 sm:grid-cols-[auto_minmax(0,1fr)] sm:p-5 xl:grid-cols-[minmax(0,1fr)_auto_auto_16rem] xl:items-center">
           <div className="min-w-0 sm:col-span-2 xl:col-span-1">
@@ -623,7 +635,8 @@ export default function IncomeExpensePage({
               {visible.map((entry) => (
                 <tr
                   key={entry.id}
-                  className="transition hover:bg-blue-50/40 dark:hover:bg-slate-800/60"
+                  id={`cashbook-entry-${entry.id}`}
+                  className={`transition hover:bg-blue-50/40 dark:hover:bg-slate-800/60 ${entry.id === linkedEntry ? "bg-blue-50 ring-2 ring-inset ring-blue-400 dark:bg-blue-950" : ""}`}
                 >
                   <td className="whitespace-nowrap px-2 py-3">
                     {thaiDate(entry.date)}
@@ -641,6 +654,7 @@ export default function IncomeExpensePage({
                         {entry.note}
                       </span>
                     )}
+                    <TransactionAuthorLine entry={entry} viewAsUid={viewAsUid} />
                   </td>
                   <td className="whitespace-nowrap px-2 py-3">{accountNames[entry.account]}</td>
                   <td className="whitespace-nowrap px-2 py-3 text-right font-semibold text-emerald-700">
