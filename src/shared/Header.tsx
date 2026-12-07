@@ -1,3 +1,4 @@
+import ModalPortal from "./components/ModalPortal";
 import { useFeedbackState } from "./funtion/useFeedbackState";
 import { useTrialDays } from "./funtion/useTrialDays";
 import { useNavigate } from "react-router-dom";
@@ -10,6 +11,7 @@ import AiHeaderButton from "./components/AiHeaderButton";
 
 type HeaderProps = {
   active: string;
+  subtitle?: string;
   schoolName?: string;
   onMenu: () => void;
   dark: boolean;
@@ -25,7 +27,7 @@ type HeaderProps = {
   onLogin?: () => void;
   aiAllowed?: boolean;
 };
-const PageTitle = ({ active }: { active: string }) => (
+const PageTitle = ({ active, subtitle }: { active: string; subtitle?: string }) => (
   <>
     <h1
       data-tour="page-title"
@@ -34,10 +36,12 @@ const PageTitle = ({ active }: { active: string }) => (
     >
       {active}
     </h1>
+    {subtitle && <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 sm:text-sm">{subtitle}</p>}
   </>
 );
 export default function Header({
   active,
+  subtitle,
   schoolName,
   onMenu,
   dark,
@@ -121,7 +125,7 @@ export default function Header({
             <Menu size={23} />
           </button>
           <div className="min-w-0 flex-1">
-            <PageTitle active={active} />
+            <PageTitle active={active} subtitle={subtitle} />
           {!demo ? <button type="button" data-tour="fiscal-year" aria-label="ข้อมูลโรงเรียนและปีงบประมาณ" aria-expanded={contextOpen} aria-controls={contextId} onClick={() => setContextOpen(value => !value)} className="mt-0.5 inline-flex max-w-full items-center gap-1 text-xs font-medium text-blue-700 dark:text-blue-300 sm:hidden">
               <span className="truncate">ปีงบฯ {fiscalYear}</span><ChevronDown size={13} className="shrink-0" />
             </button> : <button type="button" onClick={onLogin} className="mt-0.5 text-xs font-semibold text-blue-600 dark:text-blue-300 sm:hidden">ทดลองใช้ {trialDays} วัน</button>}
@@ -165,7 +169,7 @@ export default function Header({
         </section>}
       </header>
       {opening && (
-        <div
+        <ModalPortal><div
           className="fixed inset-0 z-[90] grid place-items-center bg-slate-950/60 p-4"
           role="presentation"
         >
@@ -242,7 +246,7 @@ export default function Header({
               </button>
             </div>
           </section>
-        </div>
+        </div></ModalPortal>
       )}
     </>
   );

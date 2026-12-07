@@ -1,0 +1,36 @@
+import assert from "node:assert/strict";
+import {createServer} from "vite";
+import {chromium} from "@playwright/test";
+const server=await createServer({server:{host:"127.0.0.1",port:0}});
+await server.listen();let browser;
+try{
+ browser=await chromium.launch({channel:"chromium",headless:true});
+ const page=await browser.newPage();const errors=[];page.on("pageerror",error=>errors.push(error.message));
+ const url=`${server.resolvedUrls.local[0]}scripts/fixtures/project-options.html`;
+ await page.goto(url);
+ const input=page.getByRole("combobox",{name:"ฝ่าย / กลุ่มงาน",exact:true});
+ const before=await page.getByTestId("following-content").boundingBox();
+ assert.equal(await input.inputValue(),"วิชาการ");await input.click();
+ const after=await page.getByTestId("following-content").boundingBox();
+ assert.equal(after.y,before.y,"opening dropdown must not move following content");
+ const list=page.getByRole("listbox");
+ assert.match(await list.getByRole("option").first().innerText(),/เพิ่มใหม่/);
+ assert.equal(await list.getByRole("option",{name:"วิชาการ",exact:true}).count(),1);
+ await input.fill("  ฝ่าย  การเงิน ");
+ await list.getByRole("option",{name:"＋ เพิ่มใหม่",exact:true}).click();
+ assert.equal(await input.inputValue(),"ฝ่าย การเงิน");assert.equal(await list.count(),0);
+ assert.equal(await page.getByText("เพิ่มฝ่าย / กลุ่มงานใหม่",{exact:true}).count(),0);
+ await page.reload();await input.click();
+ await list.getByRole("option",{name:"ฝ่าย การเงิน",exact:true}).click();
+ assert.equal(await input.inputValue(),"ฝ่าย การเงิน");
+ await input.fill("ฝ่าย การเงิน");await input.press("Enter");await input.click();
+ assert.equal(await list.getByRole("option",{name:"ฝ่าย การเงิน",exact:true}).count(),1);
+ await input.fill("ยังไม่เพิ่ม");await input.press("Escape");
+ assert.equal(await input.inputValue(),"ฝ่าย การเงิน");
+ await input.click();await input.press("ArrowDown");await input.press("ArrowDown");await input.press("Enter");
+ assert.equal(await input.getAttribute("aria-expanded"),"false");
+ await page.goto(`${url}?school=two`);await input.click();
+ assert.equal(await list.getByRole("option",{name:"ฝ่าย การเงิน",exact:true}).count(),0);
+ assert.deepEqual(errors,[]);
+ console.log("PASS searchable project dropdown: direct add, reuse, deduplication, persistence, Escape, keyboard selection, school isolation");
+}finally{await browser?.close();await server.close();}

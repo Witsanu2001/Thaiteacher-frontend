@@ -1,8 +1,10 @@
+import {ListSkeleton} from "../../../shared/components/LoadingSkeleton";
+import {LoadingSkeleton as Loader2} from "../../../shared/components/LoadingSkeleton";
 import { useCallback, useEffect, useState } from "react";
 import type { User } from "firebase/auth";
 import {
   ExternalLink,
-  Loader2,
+  
   RefreshCcw,
   RotateCcw,
   Server,
@@ -149,10 +151,7 @@ export default function BackendDeploymentPanel({ user }: { user: User }) {
         </label>
       </div>
       {loading && (
-        <p role="status" className="mt-4 flex items-center gap-2 text-sm">
-          <Loader2 size={16} className="animate-spin" />
-          กำลังโหลด revision…
-        </p>
+        <ListSkeleton label="กำลังโหลด revision…"/>
       )}
       {error && (
         <p role="alert" className="mt-4 text-sm text-red-600 dark:text-red-400">
@@ -206,7 +205,7 @@ export default function BackendDeploymentPanel({ user }: { user: User }) {
             className="mt-4 inline-flex items-center gap-2 rounded-lg bg-amber-600 px-4 py-2 font-semibold text-white disabled:opacity-40"
           >
             {busy ? (
-              <Loader2 size={17} className="animate-spin" />
+              <Loader2 size={17} className="animate-pulse" />
             ) : (
               <RotateCcw size={17} />
             )}

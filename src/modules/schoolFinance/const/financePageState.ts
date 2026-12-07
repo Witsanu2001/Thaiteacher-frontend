@@ -4,6 +4,7 @@ import type { User } from "firebase/auth";
 
 export type FinancePageState = {
   importMessage: string;
+  onProjectCount?: (count: number | undefined) => void;
   school: string;
   schoolKey: string;
   fiscalYear: number;
@@ -18,6 +19,9 @@ export type FinancePageState = {
   reportFormDate: string;
   onPreview?: () => void;
   onNavigate: (page: string, incomeExpenseCategory?: string) => void;
+  onDeleteReport?: (date:string)=>Promise<void>;
+  onSelectReportDate?: (date:string)=>void;
+  reportsLoading?: boolean;
   overview: ReactNode;
 };
 

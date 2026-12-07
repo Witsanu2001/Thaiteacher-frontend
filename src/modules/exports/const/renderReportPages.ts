@@ -1,7 +1,6 @@
-import { blockDateText, defaultTableHeaders, signatureText, type ReportBlock, type ReportLayout } from "../../../shared/funtion/reportPageLayout";
+import { reportTableAlign, reportTableAmount, blockDateText, defaultTableHeaders, signatureText, type ReportBlock, type ReportLayout } from "../../../shared/funtion/reportPageLayout";
 import { receiptDateText, type ExportFormConfig } from "../../../shared/funtion/exportFormConfig";
 import type { BalanceRow } from "../../../shared/funtion/types";
-import { money } from "../../../shared/funtion/money";
 
 const MM = 96 / 25.4;
 const PT = 96 / 72;
@@ -112,8 +111,8 @@ export async function renderReportPages(layout: ReportLayout, date: string, rows
       const totals = rows.reduce((sum, item) => ({ cash: sum.cash + (item.group ? 0 : item.cash), bank: sum.bank + (item.group ? 0 : item.bank), government: sum.government + (item.group ? 0 : item.government) }), { cash: 0, bank: 0, government: 0 });
       const tableRows = [
         { values: defaultTableHeaders.map((value, i) => block.tableHeaders?.[i] ?? value), header: true, bold: block.tableHeaderBold !== false, indent: 0 },
-        ...rows.map(item => ({ values: [`${item.level ? "- " : ""}${item.name}`, ...[item.cash, item.bank, item.government, item.cash + item.bank + item.government].map(value => item.group ? "" : money(value)), item.note || ""], header: false, bold: Boolean(item.group), indent: (item.level || 0) * 8 })),
-        { values: ["รวมทั้งสิ้น", money(totals.cash), money(totals.bank), money(totals.government), money(totals.cash + totals.bank + totals.government), ""], header: false, bold: true, indent: 0 },
+        ...rows.map(item => ({ values: [`${item.level ? "- " : ""}${item.name}`, ...[item.cash, item.bank, item.government, item.cash + item.bank + item.government].map(value => item.group ? "" : reportTableAmount(value, block)), item.note || ""], header: false, bold: Boolean(item.group), indent: (item.level || 0) * 8 })),
+        { values: [block?.tableTotalLabel ?? "รวมทั้งสิ้น", reportTableAmount(totals.cash, block), reportTableAmount(totals.bank, block), reportTableAmount(totals.government, block), reportTableAmount(totals.cash + totals.bank + totals.government, block), block?.tableTotalNote || ""], header: false, bold: true, indent: 0 },
       ].map(item => {
         const cells = item.values.map((value, index) => {
           let fontSize = item.header ? headerSize : size;
@@ -139,7 +138,7 @@ export async function renderReportPages(layout: ReportLayout, date: string, rows
             }
             ctx.strokeStyle = "#000"; ctx.lineWidth = 0.6; ctx.strokeRect(left, top, widths[index], item.height);
             const lineHeight = cell.fontSize * PT * 1.2;
-            paintLines(cell.lines, left + cell.padding, top + (item.height - cell.lines.length * lineHeight) / 2, widths[index] - cell.padding - 4, cell.fontSize, item.header ? block.tableHeaderAlign || "center" : index > 0 && index < 5 ? "right" : "left", item.bold);
+            paintLines(cell.lines, left + cell.padding, top + (item.height - cell.lines.length * lineHeight) / 2, widths[index] - cell.padding - 4, cell.fontSize, reportTableAlign(block,index,item.header ? "header" : item === tableRows[tableRows.length-1] ? "total" : "body"), item.bold);
             left += widths[index];
           });
           top += item.height;

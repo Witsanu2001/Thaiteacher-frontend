@@ -14,10 +14,10 @@ async function headers(user: User) {
 const appStateUrl = (viewAsUid?: string) => `${API_URL}/api/v1/schools/finance/app-state${viewAsUid ? `?viewAsUid=${encodeURIComponent(viewAsUid)}` : ""}`;
 
 export async function loadAppState(user: User, viewAsUid?: string, fresh = false): Promise<Record<string, string>> {
-  const response = await axios.get<AppStateSnapshot>(`${appStateUrl(viewAsUid)}${viewAsUid ? "&" : "?"}withVersions=1`, { headers: await headers(user), thaiTeacherFresh: fresh });
+  const response = await axios.get<AppStateSnapshot>(`${appStateUrl(viewAsUid)}${viewAsUid ? "&" : "?"}withVersions=1&excludeDocuments=1&excludeExportHistory=1`, { headers: await headers(user), thaiTeacherFresh: fresh });
   knownVersions.set(scope(user, viewAsUid), new Map(Object.entries(response.data.versions)));
   // Binary Word documents live in IndexedDB, never in the limited localStorage snapshot.
-  return Object.fromEntries(Object.entries(response.data.values).filter(([key]) => !key.startsWith("word-document:")));
+  return Object.fromEntries(Object.entries(response.data.values).filter(([key]) => !key.startsWith("word-document:") && !key.startsWith("school-report-exports:")));
 }
 
 export async function writeAppState(user: User, key: string, value: string | null, viewAsUid?: string): Promise<void> {

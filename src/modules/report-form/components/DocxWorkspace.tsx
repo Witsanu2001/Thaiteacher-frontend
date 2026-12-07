@@ -1,3 +1,4 @@
+import {DocumentSkeleton} from "../../../shared/components/LoadingSkeleton";
 import { useBlocker } from "react-router-dom";
 import {
   Component,
@@ -35,7 +36,6 @@ import {
   DOCX_MIME,
   docxFileName,
   readDocxDraft,
-  readDocxFile,
   writeDocxDraft,
 } from "../const/docxDraft";
 
@@ -121,6 +121,8 @@ export default function DocxWorkspace({
   active,
   onWorkspaceState,
   onPreviewChange,
+  expandedChoice,
+  setExpanded,
   user,
   demo,
   viewAsUid,
@@ -134,12 +136,13 @@ export default function DocxWorkspace({
   layout: ReportLayout;
   preview: boolean;
   active: boolean;
+  expandedChoice: boolean;
+  setExpanded: React.Dispatch<React.SetStateAction<boolean>>;
   onWorkspaceState: (state: { ready: boolean; expanded: boolean }) => void;
   onPreviewChange: (value: boolean) => void;
 }) {
   const readOnly = useFinanceReadOnly();
   const [guides, setGuides] = useState(false);
-  const [expandedChoice, setExpanded] = useState(false);
   const expanded = active && expandedChoice;
   const editor = useRef<Pick<DocxEditorRef, "save" | "exec"> | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -536,8 +539,10 @@ export default function DocxWorkspace({
       let next: Uint8Array;
       let nextName = "เอกสารใหม่.docx";
       if (request.kind === "file" && request.file) {
-        next = new Uint8Array(await readDocxFile(request.file));
-        nextName = request.file.name;
+        const {readWordTemplate}=await import("../const/readWordTemplate");
+        const imported=await readWordTemplate(request.file);
+        next = new Uint8Array(imported.bytes);
+        nextName = imported.name;
       } else next = await blankWordDocument();
       generation.current++;
       dirtyRevision.current++;
@@ -548,6 +553,7 @@ export default function DocxWorkspace({
       setDocumentKey((value) => value + 1);
       setReplacement(null);
       setSavedAt(undefined);
+      if(request.kind==="file")toast.success("นำเข้าเทมเพลตแล้ว แก้ไขได้ทันที และกดบันทึกลงระบบเมื่อต้องการใช้งาน");
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : "เปิดเอกสารไม่สำเร็จ",
@@ -649,7 +655,7 @@ export default function DocxWorkspace({
                 onClick={() => input.current?.click()}
                 className={button}
               >
-                <FolderOpen size={16} /> เปิดไฟล์ .docx
+                <FolderOpen size={16} /> นำเข้าเทมเพลต Word
               </button>
               <button
                 type="button"
@@ -662,6 +668,8 @@ export default function DocxWorkspace({
             </div>
             <p className="mt-2 text-xs leading-relaxed text-slate-500">
               วันที่ {date} · {rows.filter((row) => !row.group).length} รายการ
+              <br />
+              นำเข้า .docx / .dotx ได้ ไม่บันทึกทับระบบจนกดยืนยัน
               <br />
               ตารางรายงานเริ่มต้นนำเข้าอัตโนมัติ · การแก้ไข Word
               ไม่เปลี่ยนยอดในระบบ
@@ -711,9 +719,9 @@ export default function DocxWorkspace({
         <input
           ref={input}
           type="file"
-          accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          accept=".docx,.dotx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.wordprocessingml.template"
           className="sr-only"
-          aria-label="เลือกไฟล์ Word .docx"
+          aria-label="นำเข้าเทมเพลต Word .docx หรือ .dotx"
           onChange={(event) => {
             const file = event.target.files?.[0];
             event.target.value = "";
@@ -784,7 +792,7 @@ export default function DocxWorkspace({
             className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100"
           >
             <p>
-              เปิด{" "}
+              นำเข้า{" "}
               {replacement.kind === "file"
                 ? replacement.file?.name
                 : "เอกสารเปล่า"}{" "}
@@ -798,7 +806,7 @@ export default function DocxWorkspace({
                 onClick={() => void replaceDocument(replacement)}
                 className={button}
               >
-                เปิดเอกสารนี้
+                นำเข้าและแก้ไข
               </button>
               <button
                 type="button"
@@ -817,9 +825,7 @@ export default function DocxWorkspace({
         className={`word-workspace-editor docx-workspace min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-100 dark:border-slate-800 ${expanded ? "min-h-0 h-full" : "h-[max(560px,80dvh)]"}`}
       >
         {!bytes ? (
-          <p role="status" className="p-8 text-center text-sm text-slate-500">
-            กำลังเตรียมเอกสาร Word…
-          </p>
+          <DocumentSkeleton label="กำลังเตรียมเอกสาร Word…"/>
         ) : (
           <EditorBoundary
             key={documentKey}

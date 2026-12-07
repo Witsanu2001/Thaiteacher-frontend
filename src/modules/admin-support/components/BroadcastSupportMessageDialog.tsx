@@ -1,7 +1,10 @@
+import {ListSkeleton} from "../../../shared/components/LoadingSkeleton";
+import {LoadingSkeleton as LoaderCircle} from "../../../shared/components/LoadingSkeleton";
+import ModalPortal from "../../../shared/components/ModalPortal";
 import { useFeedbackState } from "../../../shared/funtion/useFeedbackState";
 import { useMemo, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
-import { LoaderCircle, MessageCircle, Send, Sparkles, X } from "lucide-react";
+import {  MessageCircle, Send, Sparkles, X } from "lucide-react";
 import type { User } from "firebase/auth";
 import {
   replyToConversation,
@@ -188,7 +191,7 @@ export default function BroadcastSupportMessageDialog({
   };
 
   return createPortal(
-    <div
+    <ModalPortal><div
       className="fixed inset-0 z-[100] grid place-items-center bg-slate-950/60 p-3 backdrop-blur-sm sm:p-6"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !sending && !aiBusy) {
@@ -301,7 +304,7 @@ export default function BroadcastSupportMessageDialog({
                   </button>
                   <div className="max-h-48 space-y-1 overflow-y-auto rounded-xl border border-slate-200 p-2 dark:border-slate-700">
                     {profilesLoading ? (
-                      null
+                      <ListSkeleton rows={3} label="กำลังโหลดรายชื่อผู้รับ"/>
                     ) : profilesError ? (
                       <p role="alert" className="p-3 text-sm text-rose-600">{profilesError}</p>
                     ) : filteredUsers.length === 0 ? (
@@ -367,7 +370,7 @@ export default function BroadcastSupportMessageDialog({
                   disabled={aiBusy || sending || !aiPrompt.trim()}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-violet-200 px-3 py-2 text-xs font-semibold text-violet-700 hover:bg-violet-50 disabled:opacity-50 dark:border-violet-800 dark:text-violet-300 dark:hover:bg-violet-950"
                 >
-                  {aiBusy ? <LoaderCircle size={14} className="animate-spin" /> : <Sparkles size={14} />}
+                  {aiBusy ? <LoaderCircle size={14} className="animate-pulse" /> : <Sparkles size={14} />}
                   ร่างข้อความด้วย AI
                 </button>
                 <button
@@ -428,14 +431,14 @@ export default function BroadcastSupportMessageDialog({
                 }
                 className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {sending ? <LoaderCircle size={16} className="animate-spin" /> : <Send size={16} />}
+                {sending ? <LoaderCircle size={16} className="animate-pulse" /> : <Send size={16} />}
                 ส่งส่วนตัว {remainingRecipients.length} คน
               </button>
             </div>
           </footer>
         </form>
       </section>
-    </div>,
+    </div></ModalPortal>,
     document.body,
   );
 }

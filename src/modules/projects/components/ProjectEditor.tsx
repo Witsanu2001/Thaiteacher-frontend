@@ -1,6 +1,9 @@
+import ProjectOptionSelect from "./ProjectOptionSelect";
+import ModalPortal from "../../../shared/components/ModalPortal";
 import { Plus, Trash2, X } from "lucide-react";
 import {
   projectBudget,
+  MAX_PROJECT_NAME_LENGTH,
   newId,
   type ProjectActivity,
   type SchoolProject,
@@ -13,6 +16,9 @@ const input =
 export default function ProjectEditor({
   draft,
   categories,
+  departments=[],
+  owners=[],
+  optionsKey,
   onChange,
   onClose,
   onSave,
@@ -24,6 +30,9 @@ export default function ProjectEditor({
 }: {
   draft: SchoolProject;
   categories: string[];
+  departments?:string[];
+  owners?:string[];
+  optionsKey?:string;
   onChange: (next: SchoolProject) => void;
   onClose: () => void;
   onSave: () => void;
@@ -44,7 +53,7 @@ export default function ProjectEditor({
       ),
     });
   return (
-    <div className="fixed inset-0 z-50 grid place-items-end bg-slate-950/60 sm:place-items-center sm:p-4">
+    <ModalPortal><div className="fixed inset-0 z-50 grid place-items-end bg-slate-950/60 sm:place-items-center sm:p-4">
       <section
         data-tour="tour-active-modal"
         role="dialog"
@@ -72,33 +81,17 @@ export default function ProjectEditor({
           <label data-tour="project-name" className="sm:col-span-2">
             ชื่อโครงการ
             <input
+              aria-describedby="project-name-length"
               value={draft.name}
               onChange={(event) =>
                 onChange({ ...draft, name: event.target.value })
               }
               className={`${input} mt-1`}
             />
+            <span id="project-name-length" className={`mt-1 block text-xs ${Array.from(draft.name).length>MAX_PROJECT_NAME_LENGTH?"text-rose-600":"text-slate-500"}`}>{Array.from(draft.name).length}/{MAX_PROJECT_NAME_LENGTH} ตัวอักษร</span>
           </label>
-          <label>
-            ฝ่าย / กลุ่มงาน
-            <input
-              value={draft.department}
-              onChange={(event) =>
-                onChange({ ...draft, department: event.target.value })
-              }
-              className={`${input} mt-1`}
-            />
-          </label>
-          <label>
-            ผู้รับผิดชอบ
-            <input
-              value={draft.owner}
-              onChange={(event) =>
-                onChange({ ...draft, owner: event.target.value })
-              }
-              className={`${input} mt-1`}
-            />
-          </label>
+          <ProjectOptionSelect label="ฝ่าย / กลุ่มงาน" value={draft.department} options={departments} storageKey={optionsKey?`${optionsKey}:departments`:undefined} disabled={saving} onChange={department=>onChange({...draft,department})}/>
+          <ProjectOptionSelect label="ผู้รับผิดชอบ" value={draft.owner} options={owners} storageKey={optionsKey?`${optionsKey}:owners`:undefined} disabled={saving} onChange={owner=>onChange({...draft,owner})}/>
         </div>
         <div className="mt-7 flex items-center justify-between gap-3">
           <div>
@@ -107,22 +100,7 @@ export default function ProjectEditor({
               แต่ละกิจกรรมเลือกแหล่งเงินของตัวเองได้
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() =>
-              onChange({
-                ...draft,
-                activities: [
-                  ...draft.activities,
-                  { id: newId(), name: "", allocations: [] },
-                ],
-              })
-            }
-            className="inline-flex shrink-0 items-center gap-1 text-sm font-bold text-blue-600"
-          >
-            <Plus size={16} />
-            เพิ่มกิจกรรม
-          </button>
+
         </div>
         <p className="mt-3 rounded-xl bg-blue-50 px-4 py-3 text-sm font-semibold text-blue-800 dark:bg-blue-950 dark:text-blue-200">วงเงินโครงการรวมจากวงเงินของทุกกิจกรรม: {new Intl.NumberFormat("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(projectBudget(draft))} บาท</p>
         <div className="mt-3 space-y-4">
@@ -253,6 +231,23 @@ export default function ProjectEditor({
             </div>
           ))}
         </div>
+          <button
+            type="button"
+            onClick={() =>
+              onChange({
+                ...draft,
+                activities: [
+                  ...draft.activities,
+                  { id: newId(), name: "", allocations: [] },
+                ],
+              })
+            }
+            disabled={saving}
+            className="mt-4 inline-flex w-full items-center justify-center gap-1 rounded-xl border border-dashed border-blue-300 px-4 py-3 text-sm font-bold text-blue-600 hover:bg-blue-50 disabled:opacity-40 dark:border-blue-800 dark:hover:bg-blue-950"
+          >
+            <Plus size={16} />
+            เพิ่มกิจกรรม
+          </button>
         <div className="mt-6 flex justify-end gap-2">
           <button
             type="button"
@@ -271,6 +266,6 @@ export default function ProjectEditor({
           </button>
         </div>
       </section>
-    </div>
+    </div></ModalPortal>
   );
 }

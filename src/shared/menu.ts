@@ -14,6 +14,7 @@ export const menuConfig: MenuItem[] = [
   { label: "ลบบัญชีผู้ใช้", path: "/admin/clear-users", role: "superAdmin" },
   { label: "ผู้ช่วย AI", path: "/admin/gimini-ai", role: "superAdmin" },
   { label: "ภาพรวมงบประมาณ", path: "/finance/school-finance", role: "teacher" },
+  { label: "วันที่รายงาน", path: "/finance/report-dates", role: "teacher", hidden: true },
   {
     label: "ทะเบียนคุมเงิน",
     path: "/finance/money-register",
@@ -40,6 +41,8 @@ export const menuConfig: MenuItem[] = [
   { label: "ติดต่อเรา", path: "/finance/contact", role: "teacher" },
   { label: "สมาชิกโรงเรียน", path: "/finance/school-team", role: "teacher", hidden: true },
   { label: "โปรไฟล์บัญชี", path: "/finance/profile", role: "teacher", hidden: true },
+  { label: "คู่มือการใช้งาน", path: "/guide", role: "teacher", hidden: true },
+  { label: "ตั้งค่าการใช้งาน", path: "/finance/settings", role: "teacher", hidden: true },
   { label: "แพ็กเกจและชำระเงิน", path: "/billing", role: "teacher", hidden: true },
   { label: "โปรไฟล์บัญชี", path: "/admin/profile", role: "superAdmin", hidden: true },
   { label: "ผู้ช่วย AI", path: "/finance/gimini-ai", role: "teacher" },

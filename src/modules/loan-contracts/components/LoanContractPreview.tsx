@@ -1,3 +1,4 @@
+import ModalPortal from "../../../shared/components/ModalPortal";
 import { useFeedbackState } from "../../../shared/funtion/useFeedbackState";
 import { useFinanceReadOnly } from "../../../shared/FinanceAccess";
 import { useRef, useState } from "react";
@@ -99,7 +100,7 @@ export default function LoanContractPreview({
     }
   };
   return (
-    <div
+    <ModalPortal><div
       role="dialog"
       aria-modal="true"
       aria-label="ตัวอย่างสัญญาการยืมเงิน"
@@ -385,6 +386,6 @@ export default function LoanContractPreview({
           </section>
         </div>
       </div>
-    </div>
+    </div></ModalPortal>
   );
 }

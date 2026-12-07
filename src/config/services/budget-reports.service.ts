@@ -7,6 +7,8 @@ import { projectRemark } from "../../shared/funtion/projectRemark";
 const API_URL = import.meta.env.VITE_API_URL ?? "";
 
 type StoredBudgetReport = DailyReport & { schoolName: string; updatedAt: string; version?: string };
+const deletedDates = new Map<string, Set<string>>();
+export const deletedBudgetReportDates=(user:User,viewAsUid?:string)=>deletedDates.get(scope(user,viewAsUid))??new Set<string>();
 const knownVersions = new Map<string, Map<string, string>>();
 const scope = (user: User, viewAsUid?: string) => `${user.uid}:${viewAsUid || "self"}`;
 
@@ -18,6 +20,7 @@ const budgetUrl = (viewAsUid?: string) => `${API_URL}/api/v1/schools/finance/bud
 
 export async function loadBudgetReports(user: User, viewAsUid?: string, fresh = false): Promise<DailyReport[]> {
   const response = await axios.get<StoredBudgetReport[]>(budgetUrl(viewAsUid), { headers: await headers(user), thaiTeacherFresh: fresh });
+  try { const data=JSON.parse(response.headers["x-deleted-report-dates"]||"[]");deletedDates.set(scope(user,viewAsUid),new Set(Array.isArray(data)?data.filter((date):date is string=>typeof date==="string"):[])); } catch { deletedDates.set(scope(user,viewAsUid),new Set()); }
   knownVersions.set(scope(user, viewAsUid), new Map(response.data.map(report => [report.date, report.version || ""])));
   return response.data.map(({ date, rows }) => ({ date, rows: rows.map(row => ({ ...row, note: projectRemark(row.note || "") })) }));
 }
@@ -38,4 +41,13 @@ export async function saveBudgetReports(user: User, reports: DailyReport[], view
     for (const [date, version] of Object.entries(response.data.versions)) versions.set(date, version);
   }
   knownVersions.set(scope(user, viewAsUid), versions);
+}
+
+export async function deleteBudgetReport(user:User,date:string,viewAsUid?:string):Promise<void>{
+ const version=knownVersions.get(scope(user,viewAsUid))?.get(date);
+ if(!version)throw new Error("report_version_missing");
+ const params=new URLSearchParams({date});if(viewAsUid)params.set("viewAsUid",viewAsUid);
+ await axios.delete(`${API_URL}/api/v1/schools/finance/budget-reports?${params}`,{headers:{...await headers(user),"If-Match":version,"X-Data-Version":String(activeDataVersion())}});
+ knownVersions.get(scope(user,viewAsUid))?.delete(date);
+ const dates=deletedDates.get(scope(user,viewAsUid))??new Set<string>();dates.add(date);deletedDates.set(scope(user,viewAsUid),dates);
 }

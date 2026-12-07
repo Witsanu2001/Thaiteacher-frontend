@@ -1,0 +1,70 @@
+import {createServer} from 'vite';
+import {chromium,expect} from '@playwright/test';
+const server=await createServer({server:{host:'127.0.0.1',port:0}});await server.listen();
+const browser=await chromium.launch({channel:'chromium',headless:true});
+try{
+ const page=await browser.newPage({viewport:{width:1440,height:1000}});
+ const project={id:'project-fixture',name:'โครงการทดสอบประเภท',fiscalYear:2570,department:'วิชาการ',owner:'ครูทดสอบ',activities:[{id:'activity',name:'กิจกรรมทดสอบ',allocations:[{id:'fund',category:'เงินรายหัว',budget:5000}]}],expenses:[]};
+ let saved;
+ await page.route('**/api/v1/**',route=>{
+  const url=new URL(route.request().url());
+  const record=()=>({id:project.id,data:JSON.stringify(project),version:'fixture-v1'});
+  if(url.pathname.endsWith('/project-expenses')&&route.request().method()==='PUT'){
+   saved=route.request().postDataJSON().expense;project.expenses=[saved];return route.fulfill({json:record()});
+  }
+  if(url.pathname.endsWith('/projects'))return route.fulfill({json:[record(),{id:'second',data:JSON.stringify({...project,id:'second',name:'โครงการอีกฝ่าย',department:'บริหาร',owner:'ครูอีกคน'}),version:'v1'}]});
+  return route.fulfill({json:[]});
+ });
+ await page.goto(server.resolvedUrls.local[0]+'scripts/fixtures/project-expense-types.html');
+ await expect(page.getByRole('heading',{name:'รายการโครงการ',exact:true})).toHaveCount(0);
+ const toolbar=page.locator('section').filter({has:page.getByRole('textbox',{name:'ค้นหาโครงการ'})});
+ await expect(toolbar.getByRole('button',{name:'นำเข้า Excel',exact:true})).toBeVisible();
+ await expect(toolbar.getByRole('button',{name:'เพิ่มโครงการ',exact:true})).toBeVisible();
+ const owner=page.getByRole('combobox',{name:'ผู้รับผิดชอบโครงการ',exact:true});
+ await owner.selectOption('ครูทดสอบ');
+ await expect(page.getByText('โครงการอีกฝ่าย',{exact:true})).toHaveCount(0);
+ await expect(page.getByText('โครงการทดสอบประเภท',{exact:true})).toBeVisible();
+ await page.getByRole('combobox',{name:'เลือกฝ่าย',exact:true}).selectOption('บริหาร');
+ await expect(page.getByText('โครงการทดสอบประเภท',{exact:true})).toHaveCount(0);
+ await owner.selectOption('');
+ await expect(page.getByText('โครงการอีกฝ่าย',{exact:true})).toBeVisible();
+ await page.getByRole('combobox',{name:'เลือกฝ่าย',exact:true}).selectOption('ทั้งหมด');
+ const search=page.getByRole('textbox',{name:'ค้นหาโครงการ',exact:true});
+ await search.fill('ไม่มีโครงการนี้');
+ await expect(page.getByText('โครงการทดสอบประเภท',{exact:true})).toHaveCount(0);
+ expect(await search.evaluate(input=>getComputedStyle(input).outlineStyle)).toBe('none');
+ await page.getByRole('button',{name:'ล้างคำค้นโครงการ',exact:true}).click();
+ await expect(search).toHaveValue('');await expect(search).toBeFocused();
+ await expect(page.getByRole('button',{name:'ล้างคำค้นโครงการ',exact:true})).toHaveCount(0);
+ const funds=page.locator('details').filter({hasText:'ใช้จ่ายจากประเภทเงิน'});
+ const toggle=funds.locator('summary');
+ const view=page.getByRole('combobox',{name:'รูปแบบแดชบอร์ดการใช้จ่าย'});
+ await expect(view).toBeHidden();
+ await toggle.click();
+ await expect(view).toHaveValue('departments');
+ await expect(page.getByRole('article',{name:'การใช้จ่าย วิชาการ'})).toBeVisible();
+ await view.selectOption('funds');
+ await expect(funds.getByText('คงเหลือในรายงาน',{exact:true})).toBeVisible();
+ await toggle.focus();await page.keyboard.press('Enter');
+ await expect(funds.getByText('คงเหลือในรายงาน',{exact:true})).toBeHidden();
+ await page.getByText('โครงการทดสอบประเภท',{exact:true}).click();
+ await page.getByRole('button',{name:'เพิ่มค่าใช้จ่าย',exact:true}).click();
+ const dateBox=await page.getByRole('button',{name:/^เลือกวันที่ /}).boundingBox();
+ const amountBox=await page.getByRole('textbox',{name:'จำนวนเงิน',exact:true}).boundingBox();
+ expect(Math.abs(dateBox.width-amountBox.width)).toBeLessThan(2);
+ expect(Math.abs(dateBox.y-amountBox.y)).toBeLessThan(2);
+ expect(Math.abs(dateBox.height-amountBox.height)).toBeLessThan(2);
+ const type=page.getByRole('combobox',{name:'งบประมาณจำแนกตามรายจ่าย'});
+ await expect(type).toHaveValue('');
+ for(const value of ['compensation','services','materials']){await type.selectOption(value);await expect(type).toHaveValue(value);}
+ await page.getByLabel('จำนวนเงิน',{exact:true}).fill('500');
+ await page.getByLabel('รายการค่าใช้จ่าย',{exact:true}).fill('ซื้อวัสดุทดสอบ');
+ await page.getByRole('combobox',{name:/จ่ายจากช่องทาง/}).selectOption('bank');
+ await page.getByRole('button',{name:'บันทึกค่าใช้จ่าย',exact:true}).click();
+ await expect(type).toHaveCount(0);
+ expect(saved.expenseType).toBe('materials');expect(saved.amount).toBe(500);expect(saved.account).toBe('bank');expect(saved.category).toBe('เงินรายหัว');
+ await expect(page.getByText('ค่าวัสดุ',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'แก้ไข',exact:true}).last().click();
+ await expect(type).toHaveValue('materials');
+ console.log('PASS: fund usage starts collapsed, expands by click and collapses by keyboard; three expense types saved and retained when editing');
+}finally{await browser.close();await server.close();}

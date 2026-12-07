@@ -1,3 +1,4 @@
+import {DocumentSkeleton} from "../../../shared/components/LoadingSkeleton";
 import "@docx-editor.dev/core/styles/editor.css";
 import {forwardRef,useCallback,useEffect,useImperativeHandle,useLayoutEffect,useRef,useState} from "react";
 import {DocxEditor,LocaleProvider,type DocxEditorRef} from "@docx-editor.dev/react";
@@ -15,11 +16,11 @@ const fonts=customFonts({sources:[
 ]});
 type NativeDraft=DocxDraft & {aiSource:string};
 export type AiWordEditorHandle={save:(requireLocal?:boolean)=>Promise<ArrayBuffer>};
-type Props={source:AiDocument;storageKey?:string;restoreDraft:boolean;readOnly:boolean;locked:boolean;onReadyChange:(ready:boolean)=>void};
+type Props={source:AiDocument;initialBytes?:Uint8Array;storageKey?:string;restoreDraft:boolean;readOnly:boolean;locked:boolean;onReadyChange:(ready:boolean)=>void};
 
 // AI's structured response is used only to create a new document. After that,
 // the editor's actual DOCX bytes are authoritative for draft, preview and export.
-export default forwardRef<AiWordEditorHandle,Props>(function AiWordEditor({source,storageKey,restoreDraft,readOnly,locked,onReadyChange},ref){
+export default forwardRef<AiWordEditorHandle,Props>(function AiWordEditor({source,initialBytes,storageKey,restoreDraft,readOnly,locked,onReadyChange},ref){
  const native=useRef<Pick<DocxEditorRef,"save"|"exec">|null>(null);
  const [bytes,setBytes]=useState<Uint8Array>();
  const [error,setError]=useState("");
@@ -30,13 +31,16 @@ export default forwardRef<AiWordEditorHandle,Props>(function AiWordEditor({sourc
  const alive=useRef(true);
  const warned=useRef(false);
  const sourceKey=JSON.stringify(source);
+ // Native DOCX content has its own identity; a freshly allocated title object
+ // or a filename change must not reload the document while the user types.
+ const documentSourceKey=initialBytes?"native-docx":sourceKey;
  const key=storageKey?`ai-word:${storageKey}`:undefined;
  const persist=useCallback(async(buffer:ArrayBuffer)=>{
   if(!key||readOnly)return;
-  const draft:NativeDraft={name:aiDocumentName(source.title),bytes:buffer,savedAt:Date.now(),aiSource:sourceKey};
+  const draft:NativeDraft={name:aiDocumentName(source.title),bytes:buffer,savedAt:Date.now(),aiSource:documentSourceKey};
   await writeDocxDraft(key,draft);
   if(alive.current){setSavedAt(draft.savedAt);setError("");}
- },[key,readOnly,source.title,sourceKey]);
+ },[key,readOnly,source.title,documentSourceKey]);
  const save=useCallback((requireLocal=false)=>{
   clearTimeout(timer.current);
   timer.current=undefined;
@@ -60,13 +64,13 @@ export default forwardRef<AiWordEditorHandle,Props>(function AiWordEditor({sourc
   void(async()=>{
    if(key&&restoreDraft){
     try{const saved=await readDocxDraft(key) as NativeDraft|undefined;
-     if(saved?.aiSource===sourceKey&&saved.bytes?.byteLength){if(active){setBytes(new Uint8Array(saved.bytes));setSavedAt(saved.savedAt);}return;}
+     if(saved?.aiSource===documentSourceKey&&saved.bytes?.byteLength){if(active){setBytes(new Uint8Array(saved.bytes));setSavedAt(saved.savedAt);}return;}
     }catch{if(active)setError("เปิดร่าง Word ในเครื่องไม่ได้ กำลังเปิดจากร่างต้นฉบับ");}
    }
-   const next=await buildAiDocument(source);if(active)setBytes(next);
+   const next=initialBytes || await buildAiDocument(JSON.parse(documentSourceKey) as AiDocument);if(active)setBytes(next);
   })().catch(reason=>{if(active)setError(reason instanceof Error?reason.message:"เปิดเอกสาร Word ไม่สำเร็จ");});
   return()=>{active=false;};
- },[key,restoreDraft,source,sourceKey]);
+ },[key,restoreDraft,documentSourceKey,initialBytes]);
  useLayoutEffect(()=>{
   alive.current=true;
   return()=>{
@@ -83,7 +87,7 @@ export default forwardRef<AiWordEditorHandle,Props>(function AiWordEditor({sourc
  },[key,readOnly,persist]);
  return <section data-guides={guides} className="docx-workspace min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-100 text-slate-900">
   {error&&<p role="alert" className="bg-amber-50 px-4 py-3 text-sm text-amber-900">{error}</p>}
-  {!bytes?<p role="status" className="p-8 text-center text-sm text-slate-500">กำลังเปิดเอกสาร Word…</p>:<LocaleProvider i18n={wordLocale}><DocxEditor.Root
+  {!bytes?<DocumentSkeleton label="กำลังเปิดเอกสาร Word…"/>:<LocaleProvider i18n={wordLocale}><DocxEditor.Root
    document={bytes} fonts={fonts} locale="th-TH" colorMode="light" mode={readOnly||locked?"view":"edit"}
    onReady={instance=>{native.current={save:()=>instance.save(),exec:(command,options)=>instance.exec(command,options)};onReadyChange(true);if(!readOnly&&key)void save().catch(()=>undefined);}}
    onChange={change=>{if(change.source||readOnly||locked||!native.current)return;clearTimeout(timer.current);timer.current=setTimeout(()=>{timer.current=undefined;void save().catch(()=>toast.error("เก็บร่าง Word ไม่สำเร็จ"));},1200);}}

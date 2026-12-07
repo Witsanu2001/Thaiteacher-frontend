@@ -7,8 +7,12 @@ export const WORD_DOCUMENT_PREFIX = "word-document:";
 export type RemoteWordDraft = DocxDraft & {version: string};
 const url = (viewAsUid?: string) => `${import.meta.env.VITE_API_URL ?? ""}/api/v1/schools/finance/app-state${viewAsUid ? `?viewAsUid=${encodeURIComponent(viewAsUid)}` : ""}`;
 const headers = async (user: User) => ({Authorization:`Bearer ${await user.getIdToken()}`, "X-Data-Version":String(activeDataVersion())});
+export async function deleteWordDocument(user:User,school:string,version:string,viewAsUid?:string){
+  if(!version)throw new Error("missing_word_document_version");
+  await axios.delete(url(viewAsUid),{headers:await headers(user),data:{key:WORD_DOCUMENT_PREFIX+school,expectedVersion:version}});
+}
 export async function readWordDocument(user: User, school: string, viewAsUid?: string): Promise<RemoteWordDraft | undefined> {
-  const response = await axios.get<{values: Record<string,string>; versions: Record<string,string>}>(`${url(viewAsUid)}${viewAsUid ? "&" : "?"}withVersions=1`, {headers:await headers(user), thaiTeacherFresh:true});
+  const response = await axios.get<{values: Record<string,string>; versions: Record<string,string>}>(`${url(viewAsUid)}${viewAsUid ? "&" : "?"}withVersions=1&key=${encodeURIComponent(WORD_DOCUMENT_PREFIX+school)}`, {headers:await headers(user), thaiTeacherFresh:true});
   const key = WORD_DOCUMENT_PREFIX + school;
   if (!response.data.values[key]) return undefined;
   const data = JSON.parse(response.data.values[key]) as {format:number; name:string; base64:string; savedAt:number};
@@ -23,6 +27,6 @@ export async function writeWordDocument(user: User, school: string, draft: DocxD
   const bytes = new Uint8Array(draft.bytes);
   const chunks: string[] = [];
   for (let offset = 0; offset < bytes.length; offset += 32768) chunks.push(String.fromCharCode(...bytes.subarray(offset, offset + 32768)));
-  const response = await axios.put<{version:string}>(url(viewAsUid), {key:WORD_DOCUMENT_PREFIX + school, expectedVersion:version, value:JSON.stringify({format:1,name:draft.name, savedAt:draft.savedAt, base64:btoa(chunks.join(""))})}, {headers:{...await headers(user), "X-Data-Version":String(dataVersion)}});
+  const response = await axios.put<{version:string}>(url(viewAsUid), {key:WORD_DOCUMENT_PREFIX + school, ...(version ? {expectedVersion:version} : {}), value:JSON.stringify({format:1,name:draft.name, savedAt:draft.savedAt, base64:btoa(chunks.join(""))})}, {headers:{...await headers(user), "X-Data-Version":String(dataVersion)}});
   return response.data.version;
 }

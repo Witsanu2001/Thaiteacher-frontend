@@ -1,3 +1,4 @@
+import {ListSkeleton} from "../../shared/components/LoadingSkeleton";
 import { useFeedbackState } from "../../shared/funtion/useFeedbackState";
 import { useEffect, useMemo, useState } from "react";
 import type { User } from "firebase/auth";
@@ -42,7 +43,7 @@ export default function AdminClearPage({ user, onMenu, dark, onToggleDark }: {
       </section>
       {error && <p role="alert" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300">{error}</p>}
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-        {loading ? null : visible.length === 0 ? <p className="p-6 text-sm text-slate-500">ไม่พบบัญชีที่ลบได้</p> : <div className="divide-y divide-slate-100 dark:divide-slate-800">{visible.map(item => <div key={item.uid} className="flex flex-wrap items-center justify-between gap-3 p-4 sm:px-5"><div className="min-w-0"><b className="block truncate">{item.displayName || item.email || `รหัสบัญชี ${item.uid}`}</b><p className="truncate text-xs text-slate-500">{item.status === "cleared" ? "เคยเคลียร์ข้อมูลแล้ว" : `${item.email} · ${item.schoolName || "ไม่ระบุโรงเรียน"}`}</p></div><button type="button" onClick={() => setTarget(item)} className="rounded-xl border border-rose-200 px-4 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-300 dark:hover:bg-rose-950">ตรวจข้อมูลก่อนลบ</button></div>)}</div>}
+        {loading ? <ListSkeleton/> : visible.length === 0 ? <p className="p-6 text-sm text-slate-500">ไม่พบบัญชีที่ลบได้</p> : <div className="divide-y divide-slate-100 dark:divide-slate-800">{visible.map(item => <div key={item.uid} className="flex flex-wrap items-center justify-between gap-3 p-4 sm:px-5"><div className="min-w-0"><b className="block truncate">{item.displayName || item.email || `รหัสบัญชี ${item.uid}`}</b><p className="truncate text-xs text-slate-500">{item.status === "cleared" ? "เคยเคลียร์ข้อมูลแล้ว" : `${item.email} · ${item.schoolName || "ไม่ระบุโรงเรียน"}`}</p></div><button type="button" onClick={() => setTarget(item)} className="rounded-xl border border-rose-200 px-4 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-300 dark:hover:bg-rose-950">ตรวจข้อมูลก่อนลบ</button></div>)}</div>}
       </section>
     </main>
     {target && <UserClearDialog user={user} target={target} onClose={() => setTarget(null)} onCleared={onCleared} />}

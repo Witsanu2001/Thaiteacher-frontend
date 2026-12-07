@@ -1,3 +1,6 @@
+import {DocumentSkeleton} from "../../shared/components/LoadingSkeleton";
+import {loadReportPreviewFormat,saveReportPreviewFormat,type ReportPreviewFormat} from "../../shared/funtion/reportPreviewPreference";
+import ModalPortal from "../../shared/components/ModalPortal";
 import { useFinanceReadOnly } from "../../shared/FinanceAccess";
 import type { User } from "firebase/auth";
 import { lazy, Suspense, useEffect, useState, type CSSProperties } from "react";
@@ -8,6 +11,8 @@ import {
   Bold,
   FileSpreadsheet,
   Italic,
+  Maximize2,
+  Minimize2,
   Plus,
   Trash2,
   Underline,
@@ -57,9 +62,12 @@ export default function ReportFormSettingsPage({
   viewAsUid?: string;
 }) {
   const readOnly = useFinanceReadOnly();
+  const [previewFormat,setPreviewFormat]=useState(()=>loadReportPreviewFormat(school));
+  useEffect(()=>setPreviewFormat(loadReportPreviewFormat(school)),[school]);
   const [editorMode, setEditorMode] = useState<"layout" | "word">("layout");
   const [wordOpened, setWordOpened] = useState(false);
   const [wordPreview, setWordPreview] = useState(false);
+  const [wordExpanded,setWordExpanded]=useState(false);
   const [wordState, setWordState] = useState({ ready: false, expanded: false });
   const [layout, setLayout] = useState<ReportLayout>(() =>
     loadReportLayout(school),
@@ -198,17 +206,19 @@ export default function ReportFormSettingsPage({
   return (
     <div className="mx-auto ">
       <div
-        className={`mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-1.5 dark:border-slate-800 dark:bg-slate-900 ${editorMode === "word" && wordState.expanded ? "fixed inset-x-2 top-2 z-[130]" : ""}`}
+        className={`mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900 ${editorMode === "word" && wordState.expanded ? "fixed inset-x-2 top-2 z-[130]" : ""}`}
       >
+        <div className="min-w-0">
+          <p className="mb-2 text-xs font-medium text-slate-500">แก้ไขแบบฟอร์มรายงาน</p>
         <div
           role="tablist"
           aria-label="รูปแบบตัวแก้ไขรายงาน"
-          className="flex flex-wrap gap-2"
+          className="flex flex-wrap gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-950"
         >
           {(
             [
-              { id: "layout", title: "แบบฟอร์มสำเร็จรูป" },
-              { id: "word", title: "แบบฟอร์ม Word (.docx)" },
+              { id: "layout", title: "สำเร็จรูป" },
+              { id: "word", title: "Word (.docx)" },
             ] as const
           ).map((tab) => (
             <button
@@ -253,6 +263,23 @@ export default function ReportFormSettingsPage({
             </button>
           ))}
         </div>
+        </div>
+        <div className="flex w-full flex-wrap items-end gap-2 sm:w-auto">
+          <label className="flex items-center gap-2 text-sm">
+            <span className="text-slate-500 dark:text-slate-400">Preview ใช้</span>
+            <select aria-label="รูปแบบ Preview ภาพรวมงบประมาณ" disabled={readOnly} value={previewFormat}
+              onChange={event=>{const value=event.target.value as ReportPreviewFormat;setPreviewFormat(value);saveReportPreviewFormat(school,value);}}
+              className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-900">
+              <option value="layout">สำเร็จรูป</option>
+              <option value="word">Word (.docx)</option>
+            </select>
+          </label>
+        {editorMode==="word"&&<button type="button" aria-pressed={wordExpanded}
+          onClick={()=>setWordExpanded(value=>!value)}
+          className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-300 px-3 text-sm font-semibold dark:border-slate-700">
+          {wordExpanded?<Minimize2 size={17}/>:<Maximize2 size={17}/>}
+          {wordExpanded?"ย่อหน้าจอ":"เต็มหน้าจอ"}
+        </button>}
         <button
           data-tour="report-preview"
           type="button"
@@ -265,8 +292,9 @@ export default function ReportFormSettingsPage({
           className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 font-semibold text-white disabled:opacity-40"
         >
           <FileSpreadsheet size={18} />
-          Preview
+          ดูตัวอย่าง
         </button>
+        </div>
       </div>
       <div
         id="report-panel-word"
@@ -277,12 +305,7 @@ export default function ReportFormSettingsPage({
         {wordOpened && (
           <Suspense
             fallback={
-              <p
-                role="status"
-                className="p-8 text-center text-sm text-slate-500"
-              >
-                กำลังโหลดตัวแก้ไข Word…
-              </p>
+              <DocumentSkeleton label="กำลังโหลดตัวแก้ไข Word…"/>
             }
           >
             <DocxWorkspace
@@ -291,6 +314,8 @@ export default function ReportFormSettingsPage({
               date={date}
               rows={rows}
               layout={layout}
+              expandedChoice={wordExpanded}
+              setExpanded={setWordExpanded}
               preview={wordPreview}
               active={editorMode === "word"}
               onWorkspaceState={setWordState}
@@ -384,7 +409,7 @@ export default function ReportFormSettingsPage({
           <Plus size={20} /> เพิ่มหน้ากระดาษ
         </button>
         {menu && (
-          <div
+          <ModalPortal><div
             className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/50 p-4"
             onClick={() => setMenu(null)}
           >
@@ -435,10 +460,10 @@ export default function ReportFormSettingsPage({
                 <Trash2 size={16} /> ลบแถว
               </button>
             </div>
-          </div>
+          </div></ModalPortal>
         )}
         {selected && (
-          <div
+          <ModalPortal><div
             className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/60 p-2 sm:p-5"
             onClick={() => setSelected(null)}
           >
@@ -704,6 +729,72 @@ export default function ReportFormSettingsPage({
                     )}
                     {block?.type === "table" && (
                       <div className="mt-4 space-y-4">
+                        <fieldset className="space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+                          <legend data-tour="report-editor-table" className="px-1 text-sm font-semibold">หัวตาราง</legend>
+                        <div>
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            {defaultTableHeaders.map((label, i) => (
+                              <label
+                                key={i}
+                                className="text-xs text-slate-600 dark:text-slate-300"
+                              >
+                                ช่องที่ {i + 1}
+                                <textarea
+                                  value={block.tableHeaders?.[i] ?? label}
+                                  onChange={(e) => {
+                                    const headers = defaultTableHeaders.map(
+                                      (fallback, j) =>
+                                        block.tableHeaders?.[j] ?? fallback,
+                                    );
+                                    headers[i] = e.target.value;
+                                    setBlock({ tableHeaders: headers });
+                                  }}
+                                  rows={2}
+                                  className="mt-1 w-full resize-y rounded-lg border border-slate-300 bg-white p-2 text-base text-slate-900"
+                                />
+                              </label>
+                            ))}
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <label className="text-xs text-slate-600 dark:text-slate-300">
+                            สีพื้น
+                            <select
+                              value={block.tableHeaderColor || "white"}
+                              onChange={(e) =>
+                                setBlock({
+                                  tableHeaderColor: e.target
+                                    .value as ReportBlock["tableHeaderColor"],
+                                })
+                              }
+                              className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-base text-slate-900"
+                            >
+                              <option value="white">ขาว</option>
+                              <option value="blue">ฟ้าอ่อน</option>
+                              <option value="gray">เทาอ่อน</option>
+                            </select>
+                          </label>
+                          <label className="flex items-end gap-2 pb-2 text-sm">
+                            <input
+                              type="checkbox"
+                              checked={block.tableHeaderBold !== false}
+                              onChange={(e) =>
+                                setBlock({ tableHeaderBold: e.target.checked })
+                              }
+                            />{" "}
+                            ตัวหนา
+                          </label>
+                        </div>
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            {defaultTableHeaders.map((label,i)=><label key={i} className="text-xs">จัดตำแหน่ง {label}
+                              <select aria-label={`จัดตำแหน่งหัวตาราง ช่องที่ ${i+1}`} value={block.tableHeaderAligns?.[i] || block.tableHeaderAlign || "center"} onChange={e=>{const values=[...(block.tableHeaderAligns || [])];values[i]=e.target.value as "left"|"center"|"right";setBlock({tableHeaderAligns:values});}} className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-slate-900">
+                                <option value="left">ซ้าย</option><option value="center">กลาง</option><option value="right">ขวา</option>
+                              </select>
+                            </label>)}
+                          </div>
+                        </fieldset>
+                        <fieldset className="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+                          <legend className="px-1 text-sm font-semibold">ตัวอักษรในตาราง</legend>
                         <div className="grid grid-cols-2 gap-3">
                           <label className="text-sm font-medium">
                             ขนาดตัวหนังสือในตาราง
@@ -744,83 +835,37 @@ export default function ReportFormSettingsPage({
                             />
                           </label>
                         </div>
-                        <div>
-                          <p
-                            data-tour="report-editor-table"
-                            className="mb-2 text-sm font-medium"
-                          >
-                            ชื่อหัวตาราง
-                          </p>
+                          <label className="block text-sm">ช่องยอดเงินที่เป็นศูนย์
+                            <select value={block.tableShowZero === false ? "blank" : "zero"} onChange={e=>setBlock({tableShowZero:e.target.value === "zero"})} className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-slate-900">
+                              <option value="zero">แสดง 0.00</option>
+                              <option value="blank">เว้นว่าง</option>
+                            </select>
+                          </label>
+                          <p className="text-xs text-slate-500">ใช้กับยอดเงินในตารางและแถวสรุป โดยยอดรวมยังคำนวณอัตโนมัติ</p>
                           <div className="grid gap-2 sm:grid-cols-2">
-                            {defaultTableHeaders.map((label, i) => (
-                              <label
-                                key={i}
-                                className="text-xs text-slate-600 dark:text-slate-300"
-                              >
-                                ช่องที่ {i + 1}
-                                <textarea
-                                  value={block.tableHeaders?.[i] ?? label}
-                                  onChange={(e) => {
-                                    const headers = defaultTableHeaders.map(
-                                      (fallback, j) =>
-                                        block.tableHeaders?.[j] ?? fallback,
-                                    );
-                                    headers[i] = e.target.value;
-                                    setBlock({ tableHeaders: headers });
-                                  }}
-                                  rows={2}
-                                  className="mt-1 w-full resize-y rounded-lg border border-slate-300 bg-white p-2 text-base text-slate-900"
-                                />
-                              </label>
-                            ))}
+                            {defaultTableHeaders.map((label,i)=><label key={i} className="text-xs">จัดตำแหน่ง {label}
+                              <select aria-label={`จัดตำแหน่งข้อมูล ช่องที่ ${i+1}`} value={block.tableBodyAligns?.[i] || (i>0 && i<5 ? "right" : "left")} onChange={e=>{const values=[...(block.tableBodyAligns || [])];values[i]=e.target.value as "left"|"center"|"right";setBlock({tableBodyAligns:values});}} className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-slate-900">
+                                <option value="left">ซ้าย</option><option value="center">กลาง</option><option value="right">ขวา</option>
+                              </select>
+                            </label>)}
                           </div>
-                        </div>
-                        <div className="grid grid-cols-2 gap-2">
-                          <label className="text-xs text-slate-600 dark:text-slate-300">
-                            จัดตำแหน่ง
-                            <select
-                              value={block.tableHeaderAlign || "center"}
-                              onChange={(e) =>
-                                setBlock({
-                                  tableHeaderAlign: e.target
-                                    .value as ReportBlock["tableHeaderAlign"],
-                                })
-                              }
-                              className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-base text-slate-900"
-                            >
-                              <option value="left">ซ้าย</option>
-                              <option value="center">กลาง</option>
-                              <option value="right">ขวา</option>
-                            </select>
+                        </fieldset>
+                        <fieldset className="space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+                          <legend className="px-1 text-sm font-semibold">แถวสรุปด้านล่าง</legend>
+                          <label className="block text-sm">ข้อความสรุป
+                            <input value={block.tableTotalLabel ?? "รวมทั้งสิ้น"} onChange={e=>setBlock({tableTotalLabel:e.target.value})} className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-slate-900" />
                           </label>
-                          <label className="text-xs text-slate-600 dark:text-slate-300">
-                            สีพื้น
-                            <select
-                              value={block.tableHeaderColor || "white"}
-                              onChange={(e) =>
-                                setBlock({
-                                  tableHeaderColor: e.target
-                                    .value as ReportBlock["tableHeaderColor"],
-                                })
-                              }
-                              className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-base text-slate-900"
-                            >
-                              <option value="white">ขาว</option>
-                              <option value="blue">ฟ้าอ่อน</option>
-                              <option value="gray">เทาอ่อน</option>
-                            </select>
+                          <label className="block text-sm">หมายเหตุแถวสรุป
+                            <textarea value={block.tableTotalNote ?? ""} onChange={e=>setBlock({tableTotalNote:e.target.value})} rows={2} className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-slate-900" />
                           </label>
-                          <label className="flex items-end gap-2 pb-2 text-sm">
-                            <input
-                              type="checkbox"
-                              checked={block.tableHeaderBold !== false}
-                              onChange={(e) =>
-                                setBlock({ tableHeaderBold: e.target.checked })
-                              }
-                            />{" "}
-                            ตัวหนา
-                          </label>
-                        </div>
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            {["ข้อความสรุป",...defaultTableHeaders.slice(1)].map((label,i)=><label key={i} className="text-xs">จัดตำแหน่ง {label}
+                              <select aria-label={`จัดตำแหน่งแถวสรุป ช่องที่ ${i+1}`} value={block.tableTotalAligns?.[i] || (i>0 && i<5 ? "right" : "left")} onChange={e=>{const values=[...(block.tableTotalAligns || [])];values[i]=e.target.value as "left"|"center"|"right";setBlock({tableTotalAligns:values});}} className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-slate-900">
+                                <option value="left">ซ้าย</option><option value="center">กลาง</option><option value="right">ขวา</option>
+                              </select>
+                            </label>)}
+                          </div>
+                        </fieldset>
                       </div>
                     )}
                     {block?.type === "date" && (
@@ -906,7 +951,7 @@ export default function ReportFormSettingsPage({
                 </button>
               </div>
             </div>
-          </div>
+          </div></ModalPortal>
         )}
       </div>
     </div>

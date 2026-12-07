@@ -1,3 +1,6 @@
+import {DocumentSkeleton} from "../../../shared/components/LoadingSkeleton";
+import {LoadingSkeleton as Loader2} from "../../../shared/components/LoadingSkeleton";
+import ModalPortal from "../../../shared/components/ModalPortal";
 import { useFeedbackState } from "../../../shared/funtion/useFeedbackState";
 import { useFinanceReadOnly } from "../../../shared/FinanceAccess";
 import { scopedStorage } from "../../../shared/funtion/scopedStorage";
@@ -16,7 +19,7 @@ import {
   defaultExportConfig,
   type ExportFormConfig,
 } from "../../../shared/funtion/exportFormConfig";
-import { FileDown, FileSpreadsheet, FileText, Loader2, Printer, X } from "lucide-react";
+import { FileDown, FileSpreadsheet, FileText,  Printer, X } from "lucide-react";
 import { buildReportWord } from "../const/buildReportWord";
 import { appendReportSheets } from "../const/reportExcelSheet";
 import type { BalanceRow as Row } from "../../../shared/funtion/types";
@@ -419,7 +422,7 @@ export default function DailyReportExport({
     }
   };
   return createPortal(
-    <div
+    <ModalPortal><div
       data-report-print-root
       className={`${document.querySelector(".dark") ? "dark" : ""} fixed inset-0 z-[70] overflow-y-auto bg-slate-950/70 p-3 sm:p-6 print:static print:overflow-visible print:bg-white print:p-0`}
       role="dialog"
@@ -442,7 +445,7 @@ export default function DailyReportExport({
               title={!excelAllowed ? "แพ็กเกจหมดอายุ ส่งออก Excel ได้ที่หน้าส่งออกทะเบียน" : undefined} disabled={Boolean(exporting) || !excelAllowed}
               className="inline-flex items-center gap-2 rounded-lg border border-blue-600 px-3 py-2 text-sm text-blue-700 dark:text-blue-300"
             >
-              {exporting === "Excel" ? <Loader2 size={17} className="animate-spin" /> : <FileSpreadsheet size={17} />} Excel
+              {exporting === "Excel" ? <Loader2 size={17} className="animate-pulse" /> : <FileSpreadsheet size={17} />} Excel
             </button>
             <button
               type="button"
@@ -450,7 +453,7 @@ export default function DailyReportExport({
               title={readOnly ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน" : undefined} disabled={readOnly || Boolean(exporting) || !printReady}
               className="inline-flex items-center gap-2 rounded-lg border border-blue-600 px-3 py-2 text-sm text-blue-700 dark:text-blue-300"
             >
-              {!printReady ? <Loader2 size={17} className="animate-spin" /> : <Printer size={17} />} {printReady ? "พิมพ์" : "กำลังเตรียมพิมพ์…"}
+              {!printReady ? <Loader2 size={17} className="animate-pulse" /> : <Printer size={17} />} {printReady ? "พิมพ์" : "กำลังเตรียมพิมพ์…"}
             </button>
             <button
               type="button"
@@ -458,7 +461,7 @@ export default function DailyReportExport({
               title={readOnly ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน" : undefined} disabled={readOnly || Boolean(exporting) || !pageImages.length}
               className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-3 py-2 text-sm text-white"
             >
-              {exporting === "PDF" ? <Loader2 size={17} className="animate-spin" /> : <FileDown size={17} />} บันทึก PDF
+              {exporting === "PDF" ? <Loader2 size={17} className="animate-pulse" /> : <FileDown size={17} />} บันทึก PDF
             </button>
             <button
               type="button"
@@ -466,7 +469,7 @@ export default function DailyReportExport({
               title={readOnly ? "แพ็กเกจหมดอายุ" : undefined} disabled={Boolean(exporting) || readOnly}
               className="inline-flex items-center gap-2 rounded-lg border border-blue-600 px-3 py-2 text-sm text-blue-700 dark:text-blue-300"
             >
-              {exporting === "Word" ? <Loader2 size={17} className="animate-spin" /> : <FileText size={17} />} Word
+              {exporting === "Word" ? <Loader2 size={17} className="animate-pulse" /> : <FileText size={17} />} Word
             </button>
             <button
               type="button"
@@ -479,7 +482,7 @@ export default function DailyReportExport({
           </div>
         </div>
         {exportError && <p role="alert" className="mb-3 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700 print:hidden">{exportError}</p>}
-        {!pageImages.length && !exportError && <div role="status" className="grid min-h-72 place-items-center rounded-xl bg-white text-blue-600"><Loader2 className="size-8 animate-spin" aria-label="กำลังเตรียมรายงาน" /></div>}
+        {!pageImages.length && !exportError && <DocumentSkeleton label="กำลังเตรียมรายงาน"/>}
         <div data-report-print-pages className="space-y-5 print:space-y-0">
           {pageImages.map((page, index) => (
             <section key={index} data-report-print-sheet={index}><img data-report-print-page={index} src={page.image} alt={`รายงานเงินคงเหลือ หน้าที่ ${index + 1}`} onLoad={event => {
@@ -493,6 +496,6 @@ export default function DailyReportExport({
           ))}
         </div>
       </div>
-    </div>, document.body
+    </div></ModalPortal>, document.body
   );
 }

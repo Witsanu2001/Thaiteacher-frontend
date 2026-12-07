@@ -25,6 +25,10 @@ function openDraftDB(): Promise<IDBDatabase> {
     request.onerror = () => reject(request.error);
   });
 }
+export async function deleteDocxDraft(key:string){
+  const db=await openDraftDB();
+  try{await new Promise<void>((resolve,reject)=>{const tx=db.transaction("drafts","readwrite");tx.objectStore("drafts").delete(key);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});}finally{db.close();}
+}
 export async function readDocxDraft(key: string): Promise<DocxDraft | undefined> {
   const db = await openDraftDB();
   try {

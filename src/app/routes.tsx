@@ -1,3 +1,6 @@
+import {useFinanceReadOnly} from "../shared/FinanceAccess";
+import HelpGuidePage from "../modules/help/HelpGuidePage";
+import ReportDatesPage from "../modules/schoolFinance/ReportDatesPage";
 import AdminSettingsPage from "../modules/admin-settings/AdminSettingsPage";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import type { User } from "firebase/auth";
@@ -11,6 +14,7 @@ import LoanContractsPage from "../modules/loan-contracts/LoanContractsPage";
 import ProjectWorkspacePage from "../modules/projects/ProjectWorkspacePage";
 import ExportArchivePage from "../modules/exports/ExportArchivePage";
 import ReportFormSettingsPage from "../modules/report-form/ReportFormSettingsPage";
+import DailyReportSettingsPage from "../modules/schoolFinance/DailyReportSettingsPage";
 import AdminDashboardPage from "../modules/admin-dashboard/AdminDashboardPage";
 import AdminUsersPage from "../modules/admin-users/AdminUsersPage";
 import AdminClearPage from "../modules/admin-clear/AdminClearPage";
@@ -41,7 +45,7 @@ function Register() {
     />
   );
 }
-function IncomeExpense() {
+function IncomeExpense({aiAllowed=false}:{aiAllowed?:boolean}) {
   const value = useFinancePage();
   const location = useLocation();
   const routeState = location.state;
@@ -60,6 +64,7 @@ function IncomeExpense() {
       fiscalYear={value.fiscalYear}
       reports={value.allReports}
       initialCategory={initialCategory}
+      aiAllowed={aiAllowed}
       user={value.user}
       viewAsUid={value.viewAsUid}
       demo={value.demo}
@@ -148,6 +153,7 @@ export default function AppRoutes({
   demo?: boolean;
   onLogin?: () => void;
 }) {
+  const readOnly=useFinanceReadOnly();
   const finance = !isAdmin || Boolean(viewing);
   return (
     <Routes>
@@ -201,6 +207,7 @@ export default function AppRoutes({
           )
         }
       />
+      <Route path="/guide" element={user||demo?<HelpGuidePage admin={isAdmin} allowFinance={finance} canTour={!readOnly} onMenu={onMenu}/>:<Navigate to="/" replace/>}/>
       <Route path="/admin/settings" element={isAdmin && user ? <AdminSettingsPage user={user} onMenu={onMenu} dark={dark} onToggleDark={onToggleDark} /> : <Navigate to="/finance/school-finance" replace />} />
       <Route
         path="/admin/clear-users"
@@ -257,17 +264,19 @@ export default function AppRoutes({
         }
       >
         <Route path="school-finance" element={<Overview />} />
+        <Route path="report-dates" element={<ReportDatesPage />} />
         <Route path="money-register" element={<Register />} />
-        <Route path="income-expense" element={<IncomeExpense />} />
+        <Route path="income-expense" element={<IncomeExpense aiAllowed={aiAllowed} />} />
         <Route path="vouchers" element={<Vouchers />} />
         <Route path="loan-contracts" element={<LoanContracts />} />
         <Route path="projects" element={<ProjectWorkspacePage />} />
         <Route path="exports" element={<Exports />} />
         <Route path="report-settings" element={<ReportForm />} />
+        <Route path="settings" element={!demo ? <DailyReportSettingsPage /> : <Navigate to="/finance/school-finance" replace />} />
         <Route path="contact" element={<ContactPage user={user} demo={demo} />} />
         <Route path="school-team" element={user && !demo && !isAdmin ? <main className="app-page"><SchoolTeamPanel user={user} onProfileSaved={onProfileSaved} /></main> : <Navigate to="/finance/school-finance" replace />} />
         <Route path="profile" element={user && accountProfile && onProfileSaved ? <ProfilePage user={user} profile={accountProfile} onSaved={onProfileSaved} /> : <Navigate to="/finance/school-finance" replace />} />
-        <Route path="guide" element={<Navigate to="/finance/school-finance?tour=1" replace />} />
+        <Route path="guide" element={<Navigate to="/guide" replace />} />
         <Route path="gimini-ai" element={aiAllowed && user && !demo ? <ChatGiminiAIPage key={`${user.uid}:${viewing?.uid || "self"}`} storageKey={`${user.uid}:${viewing?.uid || "self"}`} getAccessToken={() => user.getIdToken()} viewAsUid={viewing?.uid} /> : <Navigate to="/finance/school-finance" replace />} />
       </Route>
       <Route

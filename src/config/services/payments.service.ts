@@ -2,7 +2,10 @@ import axios from "axios";
 import type { User } from "firebase/auth";
 import type { UserProfile } from "./users.service";
 const API_URL = import.meta.env.VITE_API_URL ?? "";
+export type BillingPackage = "monthly" | "annual_ai";
 export interface PaymentRequest {
+  packageId?: BillingPackage;
+  durationMonths?: number;
   analysis?: SlipAnalysis;
   id: string;
   status: "pending" | "approved" | "rejected";
@@ -59,7 +62,7 @@ export const getPaymentRequests = (user: User, fresh = false) =>
   request<PaymentRequest[]>(user, "GET", "", undefined, fresh);
 export const createPaymentRequest = (
   user: User,
-  payment: Pick<PaymentRequest, "id" | "amount" | "slipPath">,
+  payment: Pick<PaymentRequest, "id" | "amount" | "slipPath" | "packageId">,
 ) => request<PaymentRequest>(user, "POST", "", payment);
 export const getAdminPayments = (user: User, fresh = false) =>
   request<AdminPayment[]>(user, "GET", "/admin", undefined, fresh);
@@ -87,5 +90,5 @@ export async function getAdminPaymentSlip(user: User, payment: Pick<AdminPayment
   return response.data;
 }
 
-export interface PaymentQuote { amountSatang: number; monthlyPriceSatang: number; billingMode: string; }
+export interface PaymentQuote { annualAIPriceSatang?: number; amountSatang: number; monthlyPriceSatang: number; billingMode: string; }
 export const getPaymentQuote = (user: User) => request<PaymentQuote>(user, "GET", "/quote", undefined, true);

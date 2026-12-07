@@ -1,3 +1,4 @@
+import {LoadingSkeleton} from "../../shared/components/LoadingSkeleton";
 import { useFeedbackState } from "../../shared/funtion/useFeedbackState";
 import { useEffect, useMemo, useState } from "react";
 import type { User } from "firebase/auth";
@@ -196,7 +197,7 @@ export default function AdminDashboardPage({
               เริ่มทดลองใช้วันนี้
             </p>
             <strong className="mt-1 block text-4xl tabular-nums">
-              {loading ? "…" : number(trialToday)}
+              {loading ? <LoadingSkeleton size={36} style={{width:110}}/> : number(trialToday)}
             </strong>
             <p className="mt-2 text-xs text-slate-500">
               บัญชีที่สมัครแพ็กเกจทดลองวันนี้ · เวลาไทย
@@ -210,7 +211,7 @@ export default function AdminDashboardPage({
               บัญชีชำระเงินแล้ว
             </p>
             <strong className="mt-1 block text-4xl tabular-nums">
-              {loading ? "…" : number(paid)}
+              {loading ? <LoadingSkeleton size={36} style={{width:110}}/> : number(paid)}
             </strong>
             <p className="mt-2 text-xs text-slate-500">
               แพ็กเกจแบบชำระเงินที่ยังมีบัญชีใช้งาน

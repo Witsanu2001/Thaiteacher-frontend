@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { thaiDate } from "../funtion/thaiDate";
 
@@ -21,14 +22,20 @@ export default function ThaiDatePicker({
   value,
   onChange,
   availableDates,
+  fullWidth = false,
 }: {
   value: string;
   onChange: (iso: string) => void;
   availableDates?: string[];
+  fullWidth?: boolean;
 }) {
   const selected = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   const [open, setOpen] = useState(false);
+  const [host, setHost] = useState<HTMLElement>(document.body);
+  const [dark, setDark] = useState(false);
   const pickerRef = useRef<HTMLDivElement>(null);
+  const popupRef = useRef<HTMLDivElement>(null);
+  const [position, setPosition] = useState<CSSProperties>({ position: "fixed", visibility: "hidden" });
   const [view, setView] = useState(() => ({
     year: selected ? Number(selected[1]) : new Date().getFullYear(),
     month: selected ? Number(selected[2]) - 1 : new Date().getMonth(),
@@ -38,7 +45,8 @@ export default function ThaiDatePicker({
     const closeOnOutsideClick = (event: PointerEvent) => {
       if (
         event.target instanceof Node &&
-        !pickerRef.current?.contains(event.target)
+        !pickerRef.current?.contains(event.target) &&
+        !popupRef.current?.contains(event.target)
       )
         setOpen(false);
     };
@@ -46,6 +54,44 @@ export default function ThaiDatePicker({
     return () =>
       document.removeEventListener("pointerdown", closeOnOutsideClick);
   }, [open]);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const update = () => {
+      const trigger = pickerRef.current?.getBoundingClientRect();
+      const popup = popupRef.current;
+      if (!trigger || !popup) return;
+      const viewport = window.visualViewport;
+      const left = viewport?.offsetLeft ?? 0;
+      const top = viewport?.offsetTop ?? 0;
+      const width = viewport?.width ?? window.innerWidth;
+      const height = viewport?.height ?? window.innerHeight;
+      if (trigger.bottom < top || trigger.top > top + height) { setOpen(false); return; }
+      const panelWidth = Math.min(320, width - 16);
+      const below = top + height - trigger.bottom - 8;
+      const above = trigger.top - top - 8;
+      const upwards = below < Math.min(popup.scrollHeight, 360) && above > below;
+      const maxHeight = Math.max(0, (upwards ? above : below) - 8);
+      const panelHeight = Math.min(popup.scrollHeight, maxHeight);
+      setPosition({ position: "fixed", width: panelWidth, maxHeight,
+        left: Math.max(left + 8, Math.min(trigger.left, left + width - panelWidth - 8)),
+        top: upwards ? trigger.top - panelHeight - 8 : trigger.bottom + 8,
+      });
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    if (popupRef.current) observer.observe(popupRef.current);
+    window.addEventListener("resize", update);
+    window.addEventListener("scroll", update, true);
+    window.visualViewport?.addEventListener("resize", update);
+    window.visualViewport?.addEventListener("scroll", update);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", update);
+      window.removeEventListener("scroll", update, true);
+      window.visualViewport?.removeEventListener("resize", update);
+      window.visualViewport?.removeEventListener("scroll", update);
+    };
+  }, [open, view.month, view.year]);
   const move = (delta: number) => {
     const date = new Date(view.year, view.month + delta, 1);
     setView({ year: date.getFullYear(), month: date.getMonth() });
@@ -54,12 +100,14 @@ export default function ThaiDatePicker({
   const days = new Date(view.year, view.month + 1, 0).getDate();
   const available = availableDates ? new Set(availableDates) : null;
   return (
-    <div ref={pickerRef} className="relative inline-block">
+    <div ref={pickerRef} className={`relative ${fullWidth ? "block w-full" : "inline-block"}`}>
       <button
         type="button"
         aria-label={`เลือกวันที่ ${thaiDate(value)}`}
         aria-expanded={open}
         onClick={() => {
+          setHost(pickerRef.current?.closest("dialog[open]") || document.body);
+          setDark(Boolean(pickerRef.current?.closest(".dark")));
           if (!open && selected)
             setView({
               year: Number(selected[1]),
@@ -67,13 +115,15 @@ export default function ThaiDatePicker({
             });
           setOpen(!open);
         }}
-        className="inline-flex h-12 min-w-44 items-center justify-between gap-4 rounded-lg border border-slate-300 bg-white px-4 py-3 text-base font-medium tabular-nums dark:border-slate-700 dark:bg-slate-900"
+        className={`inline-flex items-center justify-between gap-4 border border-slate-300 bg-white text-base font-medium tabular-nums dark:border-slate-700 dark:bg-slate-900 ${fullWidth ? "w-full min-w-0 rounded-xl px-3 py-2.5" : "h-12 min-w-44 rounded-lg px-4 py-3"}`}
       >
         <span>{thaiDate(value)}</span>
         <CalendarDays size={18} className="text-blue-600" />
       </button>
-      {open && (
-        <div className="absolute left-0 top-full z-[80] mt-2 w-[min(320px,calc(100vw-2rem))] rounded-xl border border-slate-200 bg-white p-3 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+      {open && createPortal(
+        <div ref={popupRef} role="dialog" aria-label="เลือกวันที่ในปฏิทิน" style={position}
+          onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setOpen(false); pickerRef.current?.querySelector("button")?.focus(); } }}
+          className={`${dark ? "dark " : ""}z-[250] overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white p-3 text-slate-800 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100`}>
           <div className="mb-3 flex items-center justify-between">
             <button
               type="button"
@@ -125,7 +175,7 @@ export default function ThaiDatePicker({
               );
             })}
           </div>
-        </div>
+        </div>, host
       )}
     </div>
   );

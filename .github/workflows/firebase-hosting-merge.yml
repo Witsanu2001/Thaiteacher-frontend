@@ -38,6 +38,8 @@ jobs:
         run: npm run test:print
       - name: Verify editable AI Word documents and local drafts
         run: npm run test:ai-word
+      - name: Verify cashbook document templates and explicit confirmation
+        run: npm run test:cashbook-documents
       - uses: google-github-actions/auth@v2
         with:
           credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_THAITEACHER_APP }}

@@ -1,10 +1,11 @@
+import {LoadingSkeleton as LoaderCircle} from "../../shared/components/LoadingSkeleton";
 import { useFeedbackState } from "../../shared/funtion/useFeedbackState";
 import { useRef, useState } from "react";
 import type { User } from "firebase/auth";
 import {
   AlertCircle,
   Eye,
-  LoaderCircle,
+  
   Megaphone,
   Send,
   Sparkles,
@@ -191,7 +192,7 @@ export default function AdminAnnouncementsPage({
                 className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm shadow-blue-200 transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50 dark:shadow-none"
               >
                 {aiBusy ? (
-                  <LoaderCircle size={16} className="animate-spin" />
+                  <LoaderCircle size={16} className="animate-pulse" />
                 ) : (
                   <Sparkles size={16} />
                 )}
@@ -225,7 +226,7 @@ export default function AdminAnnouncementsPage({
                   className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-violet-200 px-3 py-2 text-xs font-semibold text-violet-700 transition hover:bg-violet-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-violet-900 dark:text-violet-300 dark:hover:bg-violet-950"
                 >
                   {aiBusy ? (
-                    <LoaderCircle size={14} className="animate-spin" />
+                    <LoaderCircle size={14} className="animate-pulse" />
                   ) : (
                     <Sparkles size={14} />
                   )}

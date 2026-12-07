@@ -1,3 +1,5 @@
+import PageSkeleton from "../../../shared/components/LoadingSkeleton";
+import {LoadingSkeleton} from "../../../shared/components/LoadingSkeleton";
 import { useFeedbackState } from "../../../shared/funtion/useFeedbackState";
 import { useEffect, useState } from "react";
 import type { User } from "firebase/auth";
@@ -82,7 +84,7 @@ export default function WebsiteVisitorsPanel({ user }: { user: User }) {
           }}
           className="rounded-xl border border-slate-200 p-2.5 disabled:opacity-40 dark:border-slate-700"
         >
-          <RefreshCw size={18} className={loading ? "animate-spin" : ""} />
+          {loading ? <LoadingSkeleton size={18}/> : <RefreshCw size={18}/>}
         </button>
       </div>
       {error && (
@@ -91,9 +93,7 @@ export default function WebsiteVisitorsPanel({ user }: { user: User }) {
         </p>
       )}
       {loading && !data ? (
-        <p role="status" className="py-6 text-center text-slate-500">
-          กำลังโหลดสถิติ…
-        </p>
+        <PageSkeleton label="กำลังโหลดสถิติ"/>
       ) : (
         data && (
           <>

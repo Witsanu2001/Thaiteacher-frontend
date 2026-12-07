@@ -6,6 +6,7 @@ const API_URL = import.meta.env.VITE_API_URL ?? "";
 export type UserPlan = "trial" | "paid" | "lifetime";
 
 export interface UserProfile {
+  aiPaidUntil?: string | null;
   schoolRemovalId?: string;
   schoolRemovedFrom?: string;
   uid: string;
@@ -171,3 +172,6 @@ export const clearUserData = (user: User, uid: string, confirmEmail: string) =>
     `/admin/${encodeURIComponent(uid)}/clear`,
     { confirmEmail },
   );
+
+
+export const adminSetAIAccess=(user:User,uid:string,enabled:boolean)=>request<UserProfile>(user,"PATCH",`/admin/${encodeURIComponent(uid)}/ai-access`,{enabled});

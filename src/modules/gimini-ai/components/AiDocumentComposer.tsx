@@ -1,6 +1,8 @@
+import {DocumentSkeleton} from "../../../shared/components/LoadingSkeleton";
+import {LoadingSkeleton as Loader2} from "../../../shared/components/LoadingSkeleton";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { FileText, Loader2, Paperclip, Sparkles, X } from "lucide-react";
+import { FileText,  Paperclip, Sparkles, X } from "lucide-react";
 import { useFinanceReadOnly } from "../../../shared/FinanceAccess";
 import { toast } from "../../../shared/funtion/toastStore";
 import {
@@ -286,7 +288,7 @@ export default function AiDocumentComposer({
                   className={`${button} bg-violet-700 text-white`}
                 >
                   {busy ? (
-                    <Loader2 size={16} className="animate-spin" />
+                    <Loader2 size={16} className="animate-pulse" />
                   ) : (
                     <Sparkles size={16} />
                   )}{" "}
@@ -309,7 +311,7 @@ export default function AiDocumentComposer({
               {doc ? (
                 <section className="mt-6 space-y-3 border-t border-slate-200 pt-5 dark:border-slate-700">
                   <p className="text-sm text-slate-500">แก้ข้อความ จัดย่อหน้า และตารางบนเอกสารได้เลย ตรวจชื่อ วันที่ ตัวเลข และช่อง [ระบุ...] ก่อนส่งออก</p>
-                  <Suspense fallback={<p role="status" className="p-8 text-center text-sm text-slate-500">กำลังเปิดตัวแก้ไข Word…</p>}>
+                  <Suspense fallback={<DocumentSkeleton label="กำลังเปิดตัวแก้ไข Word…"/>}>
                     <AiWordEditor key={generation} ref={wordEditor} source={doc} storageKey={cacheKey} restoreDraft={generation === 0} readOnly={disabled} locked={busy} onReadyChange={setEditorReady}/>
                   </Suspense>
                 </section>

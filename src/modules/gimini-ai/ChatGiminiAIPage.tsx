@@ -1,3 +1,5 @@
+import {DocumentSkeleton} from "../../shared/components/LoadingSkeleton";
+import {LoadingSkeleton as Loader2} from "../../shared/components/LoadingSkeleton";
 import { useFeedbackToast } from "../../shared/funtion/useFeedbackState";
 import {
   lazy,
@@ -10,7 +12,7 @@ import {
 } from "react";
 import {
   Bot,
-  Loader2,
+  
   Plus,
   Send,
   Sparkles,
@@ -123,7 +125,7 @@ function getFriendlyError(status: number): string {
     case 402:
       return "บริการ AI ยังไม่พร้อมใช้งานเนื่องจากการตั้งค่าการชำระเงิน";
     case 403:
-      return "ผู้ช่วย AI ใช้ได้เฉพาะแพ็กเกจฟรีตลอดชีพและ supperAdmin";
+      return "ผู้ช่วย AI ใช้ได้สำหรับแพ็กเกจรายปี + AI ที่ยังไม่หมดอายุ แพ็กเกจฟรีตลอดชีพ และ supperAdmin";
     case 429:
       return "มีการใช้งาน AI มากเกินไปหรือโควตาเต็มแล้ว กรุณาลองใหม่ภายหลัง";
     case 502:
@@ -136,7 +138,7 @@ function getFriendlyError(status: number): string {
 }
 
 const aiErrorMessages: Record<string, string> = {
-  ai_plan_required: "ผู้ช่วย AI ใช้ได้เฉพาะแพ็กเกจฟรีตลอดชีพและ supperAdmin",
+  ai_plan_required: "ผู้ช่วย AI ใช้ได้สำหรับแพ็กเกจรายปี + AI ที่ยังไม่หมดอายุ แพ็กเกจฟรีตลอดชีพ และ supperAdmin",
   gemini_key_or_permission:
     "คีย์ Gemini หรือสิทธิ์เรียก API ไม่ถูกต้อง กรุณาตรวจการตั้งค่า AI service",
   gemini_model_unavailable:
@@ -399,7 +401,7 @@ export default function ChatGiminiAIPage({
           {!aiEnabled && (
             <div className="mb-6 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900/70 dark:bg-amber-950/40 dark:text-amber-200">
               <LockKeyhole size={18} className="mt-0.5 shrink-0" />
-              ผู้ช่วย AI ใช้ได้เฉพาะแพ็กเกจฟรีตลอดชีพและ supperAdmin
+              ผู้ช่วย AI ใช้ได้สำหรับแพ็กเกจรายปี + AI ที่ยังไม่หมดอายุ แพ็กเกจฟรีตลอดชีพ และ supperAdmin
             </div>
           )}
 
@@ -445,7 +447,7 @@ export default function ChatGiminiAIPage({
                 <Bot size={19} />
               </span>
               <span className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                <Loader2 size={16} className="animate-spin" />
+                <Loader2 size={16} className="animate-pulse" />
                 Gemini กำลังตอบ...
               </span>
             </div>
@@ -571,7 +573,7 @@ export default function ChatGiminiAIPage({
             className="grid size-11 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-violet-600 to-blue-600 text-white shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0"
           >
             {isSending ? (
-              <Loader2 size={18} className="animate-spin" />
+              <Loader2 size={18} className="animate-pulse" />
             ) : (
               <Send size={18} />
             )}
@@ -581,12 +583,7 @@ export default function ChatGiminiAIPage({
       {documentOpen && (
         <Suspense
           fallback={
-            <p
-              role="status"
-              className="fixed inset-0 z-[160] grid place-items-center bg-slate-950/60 text-white"
-            >
-              กำลังเปิดหน้าร่างเอกสาร…
-            </p>
+            <DocumentSkeleton label="กำลังเปิดหน้าร่างเอกสาร…"/>
           }
         >
           <AiDocumentComposer

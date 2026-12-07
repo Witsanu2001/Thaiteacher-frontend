@@ -1,8 +1,9 @@
+import type {ExpenseType} from "../../shared/const/expenseTypes";
 import type { TransactionAttribution } from "../../shared/funtion/types";
 import axios from "axios";
 import type { User } from "firebase/auth";
 import { activeDataVersion } from "../../shared/funtion/scopedStorage";
-import type { SchoolProject } from "../../modules/projects/const/projectModel";
+import {projectNameError,ProjectInputError,type SchoolProject} from "../../modules/projects/const/projectModel";
 
 const API_URL = import.meta.env.VITE_API_URL ?? "";
 const projectsUrl = `${API_URL}/api/v1/schools/finance/projects`;
@@ -11,6 +12,7 @@ const expensesUrl = `${API_URL}/api/v1/schools/finance/project-expenses`;
 
 export type ProjectAttachment = { name: string; file?: string; dataUrl?: string; contentType?: string; size?: number; pendingFile?: File };
 export type ProjectExpense = TransactionAttribution & {
+  expenseType?: ExpenseType;
   id: string; activityId: string; allocationId: string; date: string; category: string;
   description: string; amount: number; documentNo: string; note: string; attachment?: ProjectAttachment;
   account?: "cash" | "bank" | "government";
@@ -32,6 +34,8 @@ export async function loadProjects(user: User, viewAsUid?: string): Promise<Load
   });
 }
 export async function saveProject(user: User, project: SchoolProject, expenses: ProjectExpense[], viewAsUid?: string): Promise<SchoolProject> {
+  const nameError=projectNameError(project.name);
+  if(nameError)throw new ProjectInputError(nameError);
   const { version, ...data } = project;
   const sanitizedExpenses = expenses.map((expense) => ({ ...expense, attachment: expense.attachment?.file ? { name: expense.attachment.name, file: expense.attachment.file, contentType: expense.attachment.contentType, size: expense.attachment.size } : undefined }));
   const response = await axios.put<StoredProject>(projectsUrl, { id: project.id, data: { ...data, expenses: sanitizedExpenses }, ...(version ? { expectedVersion: version } : {}) }, { headers: await headers(user), params: params(viewAsUid) });

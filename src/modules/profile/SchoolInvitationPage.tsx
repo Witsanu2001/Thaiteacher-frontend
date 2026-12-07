@@ -1,3 +1,5 @@
+import {FormSkeleton} from "../../shared/components/LoadingSkeleton";
+import {LoadingSkeleton as Loader2} from "../../shared/components/LoadingSkeleton";
 import { useFeedbackState, useFeedbackToast } from "../../shared/funtion/useFeedbackState";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -10,7 +12,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   Clock3,
-  Loader2,
+  
   LogIn,
   School,
   ShieldCheck,
@@ -298,13 +300,7 @@ export default function SchoolInvitationPage() {
                     </div>
                   )}
                   {loading ? (
-                    <div
-                      role="status"
-                      className="flex min-h-32 items-center justify-center gap-3 text-slate-500"
-                    >
-                      <Loader2 className="animate-spin" size={22} />
-                      กำลังตรวจสอบคำเชิญ…
-                    </div>
+                    <FormSkeleton label="กำลังตรวจสอบคำเชิญ"/>
                   ) : !user ? (
                     <div className="space-y-5">
                       <p className="text-sm leading-7 text-slate-600 dark:text-slate-300">
@@ -320,7 +316,7 @@ export default function SchoolInvitationPage() {
                         }}
                       >
                         {busy ? (
-                          <Loader2 size={19} className="animate-spin" />
+                          <Loader2 size={19} className="animate-pulse" />
                         ) : (
                           <LogIn size={19} />
                         )}
@@ -403,7 +399,7 @@ export default function SchoolInvitationPage() {
                           }}
                         >
                           {busy ? (
-                            <Loader2 size={19} className="animate-spin" />
+                            <Loader2 size={19} className="animate-pulse" />
                           ) : (
                             <CheckCircle2 size={19} />
                           )}

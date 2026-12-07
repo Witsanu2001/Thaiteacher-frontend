@@ -1,3 +1,5 @@
+import {FormSkeleton} from "../../../shared/components/LoadingSkeleton";
+import ModalPortal from "../../../shared/components/ModalPortal";
 import { useFeedbackState } from "../../../shared/funtion/useFeedbackState";
 import { useEffect, useState } from "react";
 import type { User } from "firebase/auth";
@@ -8,7 +10,7 @@ import { clearUserData, previewUserClear, type UserClearPreview, type UserProfil
 function clearErrorMessage(error: unknown, deleting: boolean) {
   const code = axios.isAxiosError(error) ? error.response?.data?.error : undefined;
   if (code === "clear_storage_bucket_not_found") return "ไม่พบ Firebase Storage bucket ของโครงการ กรุณาเปิด Storage ใน Firebase Console และตรวจ FIREBASE_STORAGE_BUCKET";
-  if (code === "clear_storage_permission_denied") return "บัญชี service account ของ users-service ไม่มีสิทธิ์ดูหรือลบไฟล์ใน Storage bucket";
+  if (code === "clear_storage_permission_denied") return "ระบบยังไม่มีสิทธิ์ตรวจสอบหรือลบไฟล์แนบใน Storage จึงยังลบบัญชีไม่ได้ กรุณาให้ผู้ดูแลตรวจสิทธิ์ของ school-service และ users-service";
   if (code === "clear_storage_unavailable") return "เชื่อมต่อ Firebase Storage ไม่สำเร็จ กรุณาตรวจ bucket หรือสิทธิ์ Storage ของ users-service แล้วลองใหม่";
   if (code === "school_has_members") return "บัญชีนี้เป็นเจ้าของข้อมูลโรงเรียนที่ยังมีครูคนอื่นใช้อยู่ ต้องย้ายครูเหล่านั้นไปโรงเรียนใหม่ก่อนลบบัญชี";
   if (code === "forbidden") return "บัญชีนี้ไม่มีสิทธิ์ลบบัญชีผู้ใช้ กรุณาเข้าสู่ระบบใหม่และตรวจสิทธิ์ supperAdmin";
@@ -51,7 +53,7 @@ export default function UserClearDialog({ user, target, onClose, onCleared }: {
     } finally { setDeleting(false); }
   };
 
-  return <div className="fixed inset-0 z-[110] grid place-items-center bg-slate-950/70 p-3 sm:p-6" role="presentation">
+  return <ModalPortal><div className="fixed inset-0 z-[110] grid place-items-center bg-slate-950/70 p-3 sm:p-6" role="presentation">
     <section role="dialog" aria-modal="true" aria-labelledby="clear-user-title" className="max-h-[95vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl dark:bg-slate-900 sm:p-7">
       <div className="flex items-start justify-between gap-3">
         <span className="grid size-11 place-items-center rounded-xl bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300"><AlertTriangle size={22} /></span>
@@ -59,6 +61,7 @@ export default function UserClearDialog({ user, target, onClose, onCleared }: {
       </div>
       <h2 id="clear-user-title" className="mt-4 text-xl font-bold text-slate-900 dark:text-white">ลบบัญชีและข้อมูลทั้งหมด</h2>
       <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{target.displayName || target.email || `รหัสบัญชี ${target.uid}`}{target.email && ` · ${target.email}`}</p>
+      {loading&&<FormSkeleton label="กำลังตรวจข้อมูลบัญชี"/>}
       {!loading && preview && <>
         <div className="mt-5 grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
           <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800"><b className="block text-lg">{preview.budgetReports}</b>รายงาน</div>
@@ -72,5 +75,5 @@ export default function UserClearDialog({ user, target, onClose, onCleared }: {
       {error && <p role="alert" className="mt-4 text-sm text-rose-600 dark:text-rose-300">{error}</p>}
       <div className="mt-6 flex justify-end gap-2"><button type="button" onClick={onClose} disabled={deleting} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm dark:border-slate-700">ยกเลิก</button><button type="button" onClick={clear} disabled={!preview || deleting || confirmation.trim().toLocaleLowerCase() !== (preview.email || preview.uid).toLocaleLowerCase()} className="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-40"><Trash2 size={16} /> {deleting ? "กำลังลบ…" : "ลบบัญชีถาวร"}</button></div>
     </section>
-  </div>;
+  </div></ModalPortal>;
 }

@@ -14,3 +14,10 @@ export const activityBudget = (activity: ProjectActivity) => activity.allocation
 export const projectBudget = (project: SchoolProject) => project.activities.reduce((total, activity) => total + activityBudget(activity), 0);
 export const projectExpenseId = (projectId: string, activityId: string) => `pexp_${projectId}_${activityId}_`;
 export const newId = () => crypto.randomUUID().replaceAll("-", "");
+
+export const MAX_PROJECT_NAME_LENGTH=300;
+export function projectNameError(name:string){
+ if(!name.trim())return "กรอกชื่อโครงการ";
+ return Array.from(name).length>MAX_PROJECT_NAME_LENGTH?`ชื่อโครงการต้องไม่เกิน ${MAX_PROJECT_NAME_LENGTH} ตัวอักษร`:"";
+}
+export class ProjectInputError extends Error {}

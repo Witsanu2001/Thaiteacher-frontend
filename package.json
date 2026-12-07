@@ -14,6 +14,10 @@
     "test:deploy": "node --test scripts/check-deployment-guard.mjs",
     "test:print": "node scripts/verify-report-print.mjs",
     "test:ai-word": "node scripts/verify-ai-word-editor.mjs",
+    "test:daily-reports": "node scripts/verify-daily-report-settings.mjs",
+    "test:income-expense": "node scripts/verify-income-expense.mjs",
+    "test:modals": "node scripts/verify-modal-viewport.mjs",
+    "test:cashbook-documents": "node scripts/verify-cashbook-documents.mjs",
     "deploy:safe": "npm run build && node scripts/deployment-guard.mjs deploy"
   },
   "dependencies": {

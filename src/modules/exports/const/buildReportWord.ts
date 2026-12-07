@@ -2,8 +2,7 @@ import { AlignmentType, BorderStyle, Document, Packer, PageBreak, Paragraph, Tab
 import type { BalanceRow } from "../../../shared/funtion/types";
 import type { ExportFormConfig } from "../../../shared/funtion/exportFormConfig";
 import { receiptDateText } from "../../../shared/funtion/exportFormConfig";
-import { blockDateText, defaultTableHeaders, signatureText, type ReportBlock, type ReportLayout } from "../../../shared/funtion/reportPageLayout";
-import { money } from "../../../shared/funtion/money";
+import { reportTableAlign, reportTableAmount, blockDateText, defaultTableHeaders, signatureText, type ReportBlock, type ReportLayout } from "../../../shared/funtion/reportPageLayout";
 
 type Input = { school: string; date: string; rows: BalanceRow[]; layout: ReportLayout | null; config: ExportFormConfig };
 const font = "TH Sarabun PSK";
@@ -14,20 +13,20 @@ const paragraph = (value: string, block?: ReportBlock) => new Paragraph({
   children: value.split("\n").flatMap((line, index) => [new TextRun({ text: line || " ", break: index ? 1 : 0, font, size: (block?.fontSize || 12) * 2, bold: block?.bold !== false, italics: block?.italic || false, underline: block?.underline ? {} : undefined })]),
 });
 const columnWidths = [3260, 1220, 1530, 1630, 1320, 1246];
-const cell = (value: string, column: number, bold = false, header = false, block?: ReportBlock) => new TableCell({
+const cell = (value: string, column: number, bold = false, header = false, block?: ReportBlock, total = false) => new TableCell({
   width: { size: columnWidths[column], type: WidthType.DXA }, verticalAlign: VerticalAlign.CENTER,
   margins: { top: 45, bottom: 45, left: 65, right: 65 },
   shading: header && block?.tableHeaderColor === "blue" ? {fill: "DBEAFE"} : header && block?.tableHeaderColor === "gray" ? {fill: "E5E7EB"} : undefined,
-  children: [new Paragraph({ alignment: header ? alignment(block?.tableHeaderAlign || "center") : column > 0 && column < 5 ? AlignmentType.RIGHT : AlignmentType.LEFT,
+  children: [new Paragraph({ alignment: alignment(reportTableAlign(block,column,header ? "header" : total ? "total" : "body")),
     children: value.replace(/\r\n?/g, "\n").split("\n").map((line, index) => new TextRun({ text: line, break: index ? 1 : 0, font, size: (header ? block?.tableHeaderFontSize || 10 : block?.tableFontSize || 10) * 2, bold })), spacing: { before: 0, after: 0, line: 240 } })]
 });
 const table = (headers: string[], rows: BalanceRow[], block?: ReportBlock) => {
   const totals = rows.reduce((sum, row) => ({ cash: sum.cash + (row.group ? 0 : row.cash), bank: sum.bank + (row.group ? 0 : row.bank), government: sum.government + (row.group ? 0 : row.government) }), { cash: 0, bank: 0, government: 0 });
-  const values = rows.map((row) => [`${"　".repeat(row.level || 0)}${row.level ? "- " : ""}${row.name}`, row.group ? "" : money(row.cash), row.group ? "" : money(row.bank), row.group ? "" : money(row.government), row.group ? "" : money(row.cash + row.bank + row.government), row.note || ""]);
-  values.push(["รวมทั้งสิ้น", money(totals.cash), money(totals.bank), money(totals.government), money(totals.cash + totals.bank + totals.government), ""]);
+  const values = rows.map((row) => [`${"　".repeat(row.level || 0)}${row.level ? "- " : ""}${row.name}`, row.group ? "" : reportTableAmount(row.cash, block), row.group ? "" : reportTableAmount(row.bank, block), row.group ? "" : reportTableAmount(row.government, block), row.group ? "" : reportTableAmount(row.cash + row.bank + row.government, block), row.note || ""]);
+  values.push([block?.tableTotalLabel ?? "รวมทั้งสิ้น", reportTableAmount(totals.cash, block), reportTableAmount(totals.bank, block), reportTableAmount(totals.government, block), reportTableAmount(totals.cash + totals.bank + totals.government, block), block?.tableTotalNote || ""]);
   return new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, layout: TableLayoutType.FIXED, columnWidths,
     rows: [new TableRow({ tableHeader: true, cantSplit: true, children: headers.map((heading, column) => cell(heading, column, block?.tableHeaderBold !== false, true, block)) }),
-      ...values.map((value, index) => new TableRow({ cantSplit: true, children: value.map((text, column) => cell(text, column, index === values.length - 1 || !!rows[index]?.group, false, block)) }))] });
+      ...values.map((value, index) => new TableRow({ cantSplit: true, children: value.map((text, column) => cell(text, column, index === values.length - 1 || !!rows[index]?.group, false, block, index === values.length - 1)) }))] });
 };
 const blockElements = (block: ReportBlock, date: string, rows: BalanceRow[]): (Paragraph | Table)[] => {
   if (block.type === "table") return [table(defaultTableHeaders.map((heading, index) => block.tableHeaders?.[index] ?? heading), rows, block)];

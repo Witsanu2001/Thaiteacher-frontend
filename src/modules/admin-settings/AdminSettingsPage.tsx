@@ -1,7 +1,9 @@
+import PageSkeleton from "../../shared/components/LoadingSkeleton";
+import {LoadingSkeleton as Loader2} from "../../shared/components/LoadingSkeleton";
 import { useFeedbackState } from "../../shared/funtion/useFeedbackState";
 import { useEffect, useState } from "react";
 import type { User } from "firebase/auth";
-import { Clock3, Loader2, Save, ShieldCheck } from "lucide-react";
+import { Clock3,  Save, ShieldCheck } from "lucide-react";
 import {
   getSystemSettings,
   saveSystemSettings,
@@ -82,13 +84,7 @@ export default function AdminSettingsPage({
       />
       <main className="app-page">
         {loading ? (
-          <div
-            role="status"
-            aria-label="กำลังโหลด"
-            className="grid min-h-80 place-items-center"
-          >
-            <Loader2 className="animate-spin text-blue-600" size={30} />
-          </div>
+          <PageSkeleton label="กำลังโหลดการตั้งค่า"/>
         ) : (
           <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-8">
             <div className="flex items-center gap-3">
@@ -166,7 +162,7 @@ export default function AdminSettingsPage({
                 className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 font-semibold text-white hover:bg-blue-700"
               >
                 {saving ? (
-                  <Loader2 size={18} className="animate-spin" />
+                  <Loader2 size={18} className="animate-pulse" />
                 ) : (
                   <Save size={18} />
                 )}

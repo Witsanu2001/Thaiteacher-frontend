@@ -1,3 +1,4 @@
+import {configureReportExportSync} from "../../shared/funtion/reportExportArchive";
 import type { DailyReport, FinanceSchool } from "../../shared/funtion/types";
 import { scopedStorage, setStorageUser, configureStorageSync } from "../../shared/funtion/scopedStorage";
 import { projectRemark } from "../../shared/funtion/projectRemark";
@@ -33,6 +34,7 @@ function readDemoSchools(): FinanceSchool[] {
 export function enterDemoScope() {
   setStorageUser(demoUserId);
   configureStorageSync(null);
+  configureReportExportSync(null);
   if (!readDemoSchools().length) scopedStorage.setItem("school-finances-v2", JSON.stringify(sample));
 }
 

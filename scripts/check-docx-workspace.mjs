@@ -47,7 +47,7 @@ globalThis.__wordTestAxios = {
  async put(url, body, options){
   assert.equal(options.headers.Authorization,"Bearer test-token");
   assert.equal(options.headers["X-Data-Version"],"7");
-  if(rejectWrite || body.expectedVersion !== version) throw new Error("stale_app_state");
+  if(rejectWrite || (stored ? body.expectedVersion !== version : body.expectedVersion !== undefined)) throw new Error("stale_app_state");
   stored = body; version = "v" + (Number(version.slice(1)||0)+1); return {data:{version}};
  }
 };

@@ -1,8 +1,9 @@
+import { money } from './money';
 import { scopedStorage } from './scopedStorage';
 import type { ReceiptDateMode } from './exportFormConfig';
 export const defaultTableHeaders=['ประเภท','เงินสด','เงินฝากธนาคาร','เงินฝากส่วนราชการผู้เบิก','รวม','หมายเหตุ'];
 export type ReportBlockType = 'text' | 'date' | 'signature' | 'divider' | 'table';
-export type ReportBlock = { id: string; type: ReportBlockType; text?: string; name?: string; position?: string; dateMode?: ReceiptDateMode; manualDate?: string; align?: 'left' | 'center' | 'right'; bold?: boolean; italic?: boolean; underline?: boolean; signatureLabel?: string; signatureSuffix?: string; signatureTemplate?: string; tableHeaders?: string[]; tableHeaderAlign?: 'left' | 'center' | 'right'; tableHeaderColor?: 'white' | 'blue' | 'gray'; tableHeaderBold?: boolean; tableHeaderFontSize?: number; fontSize?: number; tableFontSize?: number; showSignatureLine?: boolean; showNameLine?: boolean };
+export type ReportBlock = { id: string; type: ReportBlockType; text?: string; name?: string; position?: string; dateMode?: ReceiptDateMode; manualDate?: string; align?: 'left' | 'center' | 'right'; bold?: boolean; italic?: boolean; underline?: boolean; signatureLabel?: string; signatureSuffix?: string; signatureTemplate?: string; tableHeaders?: string[]; tableHeaderAligns?: ("left"|"center"|"right")[]; tableBodyAligns?: ("left"|"center"|"right")[]; tableTotalAligns?: ("left"|"center"|"right")[]; tableTotalLabel?: string; tableTotalNote?: string; tableShowZero?: boolean; tableHeaderAlign?: 'left' | 'center' | 'right'; tableHeaderColor?: 'white' | 'blue' | 'gray'; tableHeaderBold?: boolean; tableHeaderFontSize?: number; fontSize?: number; tableFontSize?: number; showSignatureLine?: boolean; showNameLine?: boolean };
 export type ReportLayoutRow = { id: string; columns: 1 | 2 | 3; blocks: (ReportBlock | null)[] };
 export type ReportLayoutPage = { id: string; rows: ReportLayoutRow[] };
 export type ReportLayout = { pages: ReportLayoutPage[] };
@@ -46,3 +47,7 @@ export const defaultSignatureTemplate=(item:ReportBlock)=>[item.showSignatureLin
 export const signatureText=(item:ReportBlock)=>item.text!==undefined?item.text:(item.signatureTemplate??defaultSignatureTemplate(item)).replaceAll('{ชื่อ}',item.name?.trim()||'.............................................').replaceAll('{ตำแหน่ง}',item.position?.trim()||'.............................................');
 export const signatureLines=(item:ReportBlock)=>signatureText(item).split('\n');
 
+
+export const reportTableAmount = (value: number, block?: ReportBlock) => block?.tableShowZero === false && value === 0 ? "" : money(value);
+
+export const reportTableAlign = (block: ReportBlock | undefined, column:number, region:"header"|"body"|"total") => (region === "header" ? block?.tableHeaderAligns?.[column] : region === "total" ? block?.tableTotalAligns?.[column] : block?.tableBodyAligns?.[column]) || (region === "header" ? block?.tableHeaderAlign || "center" : column>0 && column<5 ? "right" : "left");

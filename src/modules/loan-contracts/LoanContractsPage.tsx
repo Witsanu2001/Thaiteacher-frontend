@@ -1,3 +1,5 @@
+import PageSkeleton from "../../shared/components/LoadingSkeleton";
+import ModalPortal from "../../shared/components/ModalPortal";
 import { useFeedbackState } from "../../shared/funtion/useFeedbackState";
 import { useFinanceReadOnly } from "../../shared/FinanceAccess";
 import { useEffect, useState } from "react";
@@ -733,7 +735,7 @@ export default function LoanContractsPage({
       setMessage("เปิดเอกสารแนบไม่สำเร็จ กรุณาลองใหม่");
     }
   };
-  if (loading) return null;
+  if (loading) return <PageSkeleton/>;
   if (loadFailed)
     return (
       <div
@@ -1218,7 +1220,7 @@ export default function LoanContractsPage({
         )}
       {imagePreview &&
         createPortal(
-          <div
+          <ModalPortal><div
             role="dialog"
             aria-modal="true"
             aria-label={`รูปภาพ ${imagePreview.name}`}
@@ -1263,7 +1265,7 @@ export default function LoanContractsPage({
                 เปิดรูปภาพในแท็บใหม่
               </a>
             </div>
-          </div>,
+          </div></ModalPortal>,
           document.body,
         )}
     </div>

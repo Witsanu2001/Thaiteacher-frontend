@@ -1,13 +1,14 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { ReportBlock, ReportLayout } from "../funtion/reportPageLayout";
 import {
+  reportTableAlign,
+  reportTableAmount,
   blockDateText,
   defaultTableHeaders,
   signatureText,
 } from "../funtion/reportPageLayout";
 
 import type { BalanceRow as DataRow } from "../funtion/types";
-import { money } from "../funtion/money";
 export function ReportBlockView({
   block,
   date,
@@ -70,7 +71,7 @@ export function ReportBlockView({
                 key={i}
                 className="whitespace-pre-wrap border border-black px-0.5 py-[3px] break-words"
                 style={{
-                  textAlign: block.tableHeaderAlign || "center",
+                  textAlign: reportTableAlign(block, i, "header"),
                   backgroundColor:
                     block.tableHeaderColor === "blue"
                       ? "#dbeafe"
@@ -93,7 +94,7 @@ export function ReportBlockView({
             <tr key={i}>
               <td
                 className="break-words border border-black px-1 py-[3px]"
-                style={{ paddingLeft: 4 + (r.level || 0) * 10 }}
+                style={{ paddingLeft: 4 + (r.level || 0) * 10, textAlign: reportTableAlign(block,0,"body") }}
               >
                 {r.level ? "- " : ""}
                 {r.name}
@@ -106,18 +107,19 @@ export function ReportBlockView({
               ].map((v, j) => (
                 <td
                   key={j}
+                  style={{textAlign:reportTableAlign(block,j+1,"body")}}
                   className="border border-black px-0.5 py-[3px] text-right text-[9pt] tabular-nums whitespace-nowrap"
                 >
-                  {r.group ? "" : money(v)}
+                  {r.group ? "" : reportTableAmount(v, block)}
                 </td>
               ))}
-              <td className="whitespace-pre-wrap break-words border border-black px-1 py-[3px] align-top">
+              <td style={{textAlign:reportTableAlign(block,5,"body")}} className="whitespace-pre-wrap break-words border border-black px-1 py-[3px] align-top">
                 {r.note || ""}
               </td>
             </tr>
           ))}
           <tr className="font-bold">
-            <td className="border border-black px-1 py-[3px]">รวมทั้งสิ้น</td>
+            <td style={{textAlign:reportTableAlign(block,0,"total")}} className="border border-black px-1 py-[3px]">{block.tableTotalLabel ?? "รวมทั้งสิ้น"}</td>
             {[
               totals.cash,
               totals.bank,
@@ -126,12 +128,13 @@ export function ReportBlockView({
             ].map((v, i) => (
               <td
                 key={i}
+                style={{textAlign:reportTableAlign(block,i+1,"total")}}
                 className="border border-black px-0.5 py-[3px] text-right text-[9pt] tabular-nums whitespace-nowrap"
               >
-                {money(v)}
+                {reportTableAmount(v, block)}
               </td>
             ))}
-            <td className="border border-black px-1 py-[3px]" />
+            <td style={{textAlign:reportTableAlign(block,5,"total")}} className="whitespace-pre-wrap border border-black px-1 py-[3px]">{block.tableTotalNote || ""}</td>
           </tr>
         </tbody>
       </table>

@@ -1,3 +1,4 @@
+import ModalPortal from "./ModalPortal";
 import { useEffect, useState } from "react";
 import { Cookie, FileText, ShieldCheck, X } from "lucide-react";
 import { visitorConsent, setVisitorConsent } from "../funtion/visitorConsent";
@@ -116,7 +117,7 @@ export default function LegalCenter() {
         </aside>
       )}
       {panel && (
-        <div
+        <ModalPortal><div
           className="fixed inset-0 z-[120] grid place-items-center bg-slate-950/70 p-3 backdrop-blur-sm print:hidden"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setPanel(null);
@@ -252,7 +253,7 @@ export default function LegalCenter() {
               )}
             </div>
           </section>
-        </div>
+        </div></ModalPortal>
       )}
     </>
   );

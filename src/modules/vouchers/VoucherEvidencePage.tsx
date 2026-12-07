@@ -1,3 +1,4 @@
+import ModalPortal from "../../shared/components/ModalPortal";
 import { useFeedbackState } from "../../shared/funtion/useFeedbackState";
 import { useFinanceReadOnly } from "../../shared/FinanceAccess";
 import { scopedStorage } from "../../shared/funtion/scopedStorage";
@@ -467,7 +468,7 @@ export default function VoucherEvidencePage({
         )}
       </section>
       {selected && draft && (
-        <div className="fixed inset-0 z-[70] overflow-y-auto bg-slate-950/60 p-3 sm:p-6">
+        <ModalPortal><div className="fixed inset-0 z-[70] overflow-y-auto bg-slate-950/60 p-3 sm:p-6">
           <div
             data-tour="tour-active-modal"
             role="dialog"
@@ -614,12 +615,12 @@ export default function VoucherEvidencePage({
               </button>
             </div>
           </div>
-        </div>
+        </div></ModalPortal>
       )}
       {preview &&
         voucher &&
         createPortal(
-          <div className="fixed inset-0 z-[80] overflow-y-auto bg-slate-950/70 p-3 sm:p-6 print:static print:bg-white print:p-0">
+          <ModalPortal><div className="fixed inset-0 z-[80] overflow-y-auto bg-slate-950/70 p-3 sm:p-6 print:static print:bg-white print:p-0">
             <div className="mx-auto max-w-[210mm]">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white p-3 dark:bg-slate-900 print:hidden">
                 <h3 className="font-semibold">ตัวอย่างใบสำคัญ</h3>
@@ -706,7 +707,7 @@ export default function VoucherEvidencePage({
                 </div>
               </article>
             </div>
-          </div>,
+          </div></ModalPortal>,
           document.body,
         )}
     </div>

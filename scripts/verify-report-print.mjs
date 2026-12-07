@@ -21,7 +21,7 @@ try{
    }).join("");
    const page=await browser.newPage({viewport});
    const preview=kind==="word"?`<dialog class="word-preview-modal"><header>PREVIEW TOOLBAR</header><div style="overflow:auto;height:300px">${images}</div><div class="word-preview-render-stage">HIDDEN RENDER CONTENT</div></dialog>`:"";
-   await page.setContent(`<html><head><style>${css}\n@media print{header{display:none!important}}</style><style>${reportPrintGeometry(sizes)}</style></head><body style="overflow:hidden;height:100vh"><div id="root">APP NAVIGATION MUST NOT PRINT</div>${preview}<div data-report-print-root ${kind==="word"?"data-report-print-only":""}><header>PREVIEW TOOLBAR</header><div style="overflow:auto;height:300px"><div data-report-print-pages>${images}</div></div></div></body></html>`);
+   await page.setContent(`<html><head><style>${css}\n@media print{header{display:none!important}}</style><style>${reportPrintGeometry(sizes)}</style></head><body style="overflow:hidden;height:100vh"><div id="root">APP NAVIGATION MUST NOT PRINT</div>${preview}${kind!=="word"?'<div data-modal-viewport>':""}<div data-report-print-root ${kind==="word"?"data-report-print-only":""}><header>PREVIEW TOOLBAR</header><div style="overflow:auto;height:300px"><div data-report-print-pages>${images}</div></div></div>${kind!=="word"?"</div>":""}</body></html>`);
    if(kind==="word")await page.locator("dialog").evaluate(dialog=>dialog.showModal());
    await page.locator("img").evaluateAll(images=>Promise.all(images.map(image=>image.decode())));
    const name=`${kind}-${viewport.width}`;

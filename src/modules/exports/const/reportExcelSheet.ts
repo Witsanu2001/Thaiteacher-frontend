@@ -1,6 +1,6 @@
 import type ExcelJS from "exceljs";
 import type { BalanceRow } from "../../../shared/funtion/types";
-import { blockDateText, defaultTableHeaders, signatureLines, type ReportLayout } from "../../../shared/funtion/reportPageLayout";
+import { reportTableAlign, blockDateText, defaultTableHeaders, signatureLines, type ReportLayout } from "../../../shared/funtion/reportPageLayout";
 
 /** Add the same printable report sheet used by the report preview export. */
 export function appendReportSheets(book: ExcelJS.Workbook, layout: ReportLayout, date: string, rows: BalanceRow[], prefix = "หน้า") {
@@ -26,15 +26,17 @@ export function appendReportSheets(book: ExcelJS.Workbook, layout: ReportLayout,
           head.height = Math.max(27, ...defaultTableHeaders.map((label, i) => (block.tableHeaders?.[i] ?? label).split("\n").length * (block.tableHeaderFontSize || 10) * 1.7));
           head.eachCell({ includeEmpty: true }, (cell) => {
             cell.font = { name: "TH Sarabun PSK", size: block.tableHeaderFontSize || 10, bold: block.tableHeaderBold !== false };
-            cell.alignment = { horizontal: block.tableHeaderAlign || "center", vertical: "middle", wrapText: true };
+            cell.alignment = { horizontal: reportTableAlign(block,Number(cell.col)-1,"header"), vertical: "middle", wrapText: true };
             cell.border = { top: { style: "thin" }, bottom: { style: "thin" }, left: { style: "thin" }, right: { style: "thin" } };
             if (block.tableHeaderColor !== "white") cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: block.tableHeaderColor === "blue" ? "FFDBEAFE" : "FFE5E7EB" } };
           });
-          [...rows, { name: "รวมทั้งสิ้น", cash: totals.cash, bank: totals.bank, government: totals.government, note: "", group: false }].forEach((r) => {
-            const rr = sheet.addRow([r.name, r.group ? "" : r.cash, r.group ? "" : r.bank, r.group ? "" : r.government, r.group ? "" : r.cash + r.bank + r.government, r.note || ""]);
+          const amount = (value:number) => block.tableShowZero === false && value === 0 ? "" : value;
+          [...rows, { name: block.tableTotalLabel ?? "รวมทั้งสิ้น", cash: totals.cash, bank: totals.bank, government: totals.government, note: block.tableTotalNote || "", group: false }].forEach((r, rowIndex) => {
+            const rr = sheet.addRow([r.name, r.group ? "" : amount(r.cash), r.group ? "" : amount(r.bank), r.group ? "" : amount(r.government), r.group ? "" : amount(r.cash + r.bank + r.government), r.note || ""]);
             rr.height = Math.max(22, (block.tableFontSize || 10) * 1.6);
             rr.font = { name: "TH Sarabun PSK", size: block.tableFontSize || 10, bold: true };
             rr.eachCell({ includeEmpty: true }, (c) => {
+              c.alignment = {horizontal:reportTableAlign(block,Number(c.col)-1,rowIndex===rows.length ? "total" : "body"),vertical:"middle",wrapText:true};
               c.border = { top: { style: "thin" }, bottom: { style: "thin" }, left: { style: "thin" }, right: { style: "thin" } };
               if (typeof c.value === "number") c.numFmt = "#,##0.00";
             });

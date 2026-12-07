@@ -1,15 +1,20 @@
+import {DocumentSkeleton} from "../../../shared/components/LoadingSkeleton";
+import {loadReportPreviewFormat} from "../../../shared/funtion/reportPreviewPreference";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { User } from "firebase/auth";
-import { FileSpreadsheet, FileText, X } from "lucide-react";
+import { X } from "lucide-react";
 import { activeDataVersion } from "../../../shared/funtion/scopedStorage";
 import type { DocxDraft } from "../const/docxDraft";
 import { latestWordDraft } from "../const/latestWordDraft";
+import type { BalanceRow } from "../../../shared/funtion/types";
 
 const WordPreviewModal = lazy(() => import("../components/WordPreviewModal"));
 
 export default function ReportPreviewChoice({
   school,
+  date,
+  rows,
   user,
   demo,
   viewAsUid,
@@ -18,6 +23,8 @@ export default function ReportPreviewChoice({
   onClose,
 }: {
   school: string;
+  date: string;
+  rows: BalanceRow[];
   user?: User;
   demo?: boolean;
   viewAsUid?: string;
@@ -33,7 +40,7 @@ export default function ReportPreviewChoice({
   const [sourceNote, setSourceNote] = useState("");
   useEffect(() => {
     alive.current = true;
-    dialog.current?.showModal();
+
     return () => {
       alive.current = false;
     };
@@ -76,20 +83,30 @@ export default function ReportPreviewChoice({
         );
         return;
       }
+      const { refreshReportWord } = await import("../const/refreshReportWord");
+      const previewBytes = await refreshReportWord(draft.bytes, date, rows);
+      if (!alive.current) return;
       dialog.current?.close();
       setSourceNote(
-        `${selected?.source === "local" ? "ร่างล่าสุดในเครื่อง" : "ฉบับที่บันทึกลงระบบ"} · ${new Date(draft.savedAt).toLocaleString("th-TH", { timeZone: "Asia/Bangkok" })}${remoteFailed ? " · ตรวจฉบับในระบบไม่ได้ ใช้ร่างในเครื่อง" : selected?.source === "local" && user && !demo ? " · ยังไม่ได้บันทึกฉบับนี้ลงระบบ" : ""}`,
+        `ข้อมูลรายงาน ${date} · รูปแบบจาก${selected?.source === "local" ? "ร่างล่าสุดในเครื่อง" : "ฉบับที่บันทึกลงระบบ"} · ${new Date(draft.savedAt).toLocaleString("th-TH", { timeZone: "Asia/Bangkok" })}${remoteFailed ? " · ตรวจฉบับในระบบไม่ได้ ใช้ร่างในเครื่อง" : selected?.source === "local" && user && !demo ? " · ยังไม่ได้บันทึกฉบับนี้ลงระบบ" : ""}`,
       );
-      setWord(draft);
+      setWord({ ...draft, name: `รายงานเงินคงเหลือ_${date}.docx`, bytes: new Uint8Array(previewBytes).buffer });
     } catch {
       if (alive.current)
         setError(
-          "โหลดเอกสาร Word ไม่สำเร็จ กรุณาตรวจการเชื่อมต่อแล้วลองอีกครั้ง",
+          "เตรียม Word ตามวันที่เลือกไม่สำเร็จ กรุณาตรวจว่าเอกสารต้นแบบมีตารางรายงานและวันที่ หรือเลือกแบบฟอร์มสำเร็จรูป",
         );
     } finally {
       if (alive.current) setLoading(false);
     }
   };
+  useEffect(()=>{
+    if(loadReportPreviewFormat(school)==="word")void openWord();
+    else onLayout();
+    // Choose once when the preview opens; background report updates must not reopen it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[]);
+  useEffect(()=>{if(error)dialog.current?.showModal();},[error]);
   if (word)
     return (
       <Suspense
@@ -98,7 +115,7 @@ export default function ReportPreviewChoice({
             role="status"
             className="fixed inset-0 z-[150] grid place-items-center bg-slate-950/60 text-white"
           >
-            กำลังเปิดตัวอย่าง Word…
+            <DocumentSkeleton label="กำลังเปิดตัวอย่าง Word"/>
           </div>
         }
       >
@@ -111,8 +128,7 @@ export default function ReportPreviewChoice({
         />
       </Suspense>
     );
-  const card =
-    "flex min-h-28 items-start gap-3 rounded-xl border border-slate-300 p-4 text-left hover:border-blue-500 hover:bg-blue-50 disabled:opacity-50 dark:border-slate-600 dark:hover:bg-slate-800";
+  if(!error)return createPortal(<div role="status" className="fixed inset-0 z-[150] grid place-items-center bg-slate-950/60 text-white"><DocumentSkeleton label="กำลังเตรียมตัวอย่างรายงาน"/></div>,document.body);
   return createPortal(
     <dialog
       ref={dialog}
@@ -125,49 +141,18 @@ export default function ReportPreviewChoice({
     >
       <header className="flex items-center justify-between gap-3">
         <h2 id="report-preview-choice-title" className="text-lg font-bold">
-          เลือกรูปแบบ Preview
+          เปิดตัวอย่างรายงานไม่สำเร็จ
         </h2>
         <button
           type="button"
-          aria-label="ปิดตัวเลือกรูปแบบ"
+          aria-label="ปิด"
           onClick={onClose}
           className="rounded-lg p-2"
         >
           <X size={20} />
         </button>
       </header>
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        <button
-          type="button"
-          className={card}
-          disabled={loading}
-          onClick={onLayout}
-        >
-          <FileSpreadsheet className="shrink-0 text-blue-500" />
-          <span>
-            <strong className="block">แบบฟอร์มสำเร็จรูป</strong>
-            <span className="mt-1 block text-sm text-slate-500 dark:text-slate-400">
-              แสดงรายงานตามวันที่เลือกและแบบฟอร์มที่ตั้งไว้
-            </span>
-          </span>
-        </button>
-        <button
-          type="button"
-          className={card}
-          disabled={loading}
-          onClick={() => void openWord()}
-        >
-          <FileText className="shrink-0 text-blue-500" />
-          <span>
-            <strong className="block">แบบฟอร์ม Word (.docx)</strong>
-            <span className="mt-1 block text-sm text-slate-500 dark:text-slate-400">
-              {loading
-                ? "กำลังโหลดเอกสาร…"
-                : "แสดงฉบับล่าสุดจากเครื่องหรือระบบ พร้อมตำแหน่งและรูปแบบที่จัดไว้"}
-            </span>
-          </span>
-        </button>
-      </div>
+      {loading && <DocumentSkeleton label="กำลังเตรียมเอกสาร…"/>}
       {error && (
         <p role="alert" className="mt-4 text-sm text-red-600 dark:text-red-400">
           {error}

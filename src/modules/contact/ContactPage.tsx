@@ -1,3 +1,4 @@
+import {ListSkeleton} from "../../shared/components/LoadingSkeleton";
 import { useFeedbackState } from "../../shared/funtion/useFeedbackState";
 import {
   useEffect,
@@ -213,6 +214,7 @@ export default function ContactPage({
           ref={listRef}
           className="min-h-0 flex-1 space-y-4 overflow-y-auto bg-gradient-to-b from-sky-50/50 via-white to-white px-4 py-5 dark:from-slate-950/40 dark:via-slate-900 dark:to-slate-900 sm:px-6"
         >
+          {loading && <ListSkeleton label="กำลังโหลดการสนทนา" rows={3}/>}
           {!loading && messages.length === 0 && (
             <p className="text-center text-sm text-slate-500">
               เริ่มสนทนากับทีม ThaiTeacher ได้เลย

@@ -1,4 +1,11 @@
-import { useFeedbackState, useFeedbackToast } from "../../shared/funtion/useFeedbackState";
+/* eslint-disable react-hooks/refs */
+import { ListSkeleton } from "../../shared/components/LoadingSkeleton";
+import { LoadingSkeleton } from "../../shared/components/LoadingSkeleton";
+import { LoadingSkeleton as Loader2 } from "../../shared/components/LoadingSkeleton";
+import {
+  useFeedbackState,
+  useFeedbackToast,
+} from "../../shared/funtion/useFeedbackState";
 import {
   useCallback,
   useEffect,
@@ -17,7 +24,6 @@ import {
   FileCheck2,
   FileText,
   ImagePlus,
-  Loader2,
   LogOut,
   RefreshCw,
   ShieldCheck,
@@ -27,6 +33,7 @@ import {
 import {
   getPaymentQuote,
   type PaymentQuote,
+  type BillingPackage,
   getPaymentRequests,
   type PaymentRequest,
 } from "../../config/services/payments.service";
@@ -71,7 +78,9 @@ export default function PaymentPage({
   onRefreshAccess,
 }: Props) {
   const [quote, setQuote] = useState<PaymentQuote | null>(null);
-  const price = (quote?.amountSatang || 0) / 100;
+  const [packageId,setPackageId]=useState<BillingPackage>("monthly");
+  const duration=packageId==="annual_ai"?"1 ปี (12 เดือน)":paymentConfig.duration;
+  const price=(packageId==="annual_ai"?quote?.annualAIPriceSatang||0:quote?.amountSatang||0)/100;
   const [payments, setPayments] = useState<PaymentRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [historyError, setHistoryError] = useFeedbackState("error");
@@ -82,7 +91,10 @@ export default function PaymentPage({
   const [validating, setValidating] = useState(false);
   const [stage, setStage] = useState<"uploading" | "submitting" | null>(null);
   const [success, setSuccess] = useState(false);
-  useFeedbackToast(success ? "ส่งสลิปเรียบร้อยแล้ว กำลังรอผู้ดูแลตรวจสอบ" : "", "success");
+  useFeedbackToast(
+    success ? "ส่งสลิปเรียบร้อยแล้ว กำลังรอผู้ดูแลตรวจสอบ" : "",
+    "success",
+  );
   const [confirmed, setConfirmed] = useState(false);
   const [dragging, setDragging] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -101,6 +113,8 @@ export default function PaymentPage({
         getPaymentQuote(user),
       ]);
       setPayments(items);
+      const pending=items.find(item=>item.status==="pending");
+      if(pending)setPackageId(pending.packageId||"monthly");
       setQuote(pricing);
     } catch {
       setHistoryError(
@@ -190,7 +204,7 @@ export default function PaymentPage({
     setError("");
     setStage("uploading");
     try {
-      attempt.current ||= newPaymentAttempt(user.uid, slip, price);
+      attempt.current ||= newPaymentAttempt(user.uid, slip, price,packageId);
       const payment = await submitPayment(user, attempt.current, setStage);
       setPayments((items) => [
         payment,
@@ -331,6 +345,13 @@ export default function PaymentPage({
                   <p className="text-sm font-semibold text-blue-600 dark:text-blue-300">
                     ใช้งานระบบการเงินโรงเรียน
                   </p>
+                  <fieldset data-tour="payment-package" disabled={submitting||Boolean(pending)||Boolean(attempt.current)} className="mt-4 grid grid-cols-2 gap-2 disabled:opacity-60">
+                    <legend className="sr-only">เลือกแพ็กเกจ</legend>
+                    {(["monthly","annual_ai"] as const).map(id=><button type="button" key={id} aria-pressed={packageId===id} disabled={id==="annual_ai"&&!quote?.annualAIPriceSatang} onClick={()=>{setPackageId(id);setConfirmed(false);setError("");}} className={`rounded-xl border p-3 text-left disabled:cursor-not-allowed ${packageId===id?"border-blue-600 bg-blue-50 dark:bg-blue-950":"border-slate-200 dark:border-slate-700"}`}>
+                      <span className="block text-sm font-bold">{id==="annual_ai"?"รายปี + AI":"รายเดือน"}</span>
+                      <span className="mt-1 block text-sm">{id==="annual_ai"?"999 บาท / ปี":`${((quote?.amountSatang||0)/100).toLocaleString("th-TH")} บาท / เดือน`}</span>
+                    </button>)}
+                  </fieldset>
                   <div className="mt-2 flex items-baseline gap-2">
                     <strong className="text-4xl font-bold tracking-tight">
                       {quote
@@ -341,16 +362,16 @@ export default function PaymentPage({
                       <span className="ml-1 text-lg font-semibold">บาท</span>
                     </strong>
                     <span className="text-sm text-slate-500">
-                      / {paymentConfig.duration}
+                      / {duration}
                     </span>
                   </div>
                   <p className="mt-2 text-xs text-slate-500">
                     ราคาประจำบัญชีของคุณ ล็อกตามสิทธิ์ที่ได้รับ ·
-                    ต่ออายุรายเดือน ไม่มีการตัดเงินอัตโนมัติ
+                    {packageId==="annual_ai"?"ต่ออายุรายปี พร้อมสิทธิ์ AI":"ต่ออายุรายเดือน"} ไม่มีการตัดเงินอัตโนมัติ
                   </p>
                 </div>
                 <ul className="space-y-3 px-5 py-5 text-sm sm:px-6">
-                  {paymentConfig.benefits.map((benefit) => (
+                  {[...paymentConfig.benefits,...(packageId==="annual_ai"?["ใช้ AI ช่วยตอบคำถาม ร่างเอกสาร และสร้างเทมเพลต ตลอดอายุแพ็กเกจ"]:[])].map((benefit) => (
                     <li key={benefit} className="flex items-start gap-2.5">
                       <Check
                         size={17}
@@ -434,10 +455,11 @@ export default function PaymentPage({
                         onClick={() => void refresh()}
                         className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-lg bg-white px-3 text-sm font-semibold text-amber-800 shadow-sm disabled:opacity-50 dark:bg-slate-800 dark:text-amber-300"
                       >
-                        <RefreshCw
-                          size={16}
-                          className={loading ? "animate-spin" : ""}
-                        />
+                        {loading ? (
+                          <LoadingSkeleton size={16} />
+                        ) : (
+                          <RefreshCw size={16} />
+                        )}
                         ตรวจสอบสถานะ
                       </button>
                     </div>
@@ -537,7 +559,7 @@ export default function PaymentPage({
                       )}
                       <div className="flex items-center justify-between rounded-xl bg-slate-50 px-4 py-3 text-sm dark:bg-slate-800">
                         <span className="text-slate-500">
-                          ยอดชำระสำหรับ {paymentConfig.duration}
+                          ยอดชำระสำหรับ {duration}
                         </span>
                         <strong className="text-lg tabular-nums">
                           {price.toFixed(2)} บาท
@@ -580,7 +602,7 @@ export default function PaymentPage({
                         className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 font-semibold text-white shadow-sm transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         {submitting ? (
-                          <Loader2 size={19} className="animate-spin" />
+                          <Loader2 size={19} className="animate-pulse" />
                         ) : (
                           <UploadCloud size={19} />
                         )}
@@ -609,10 +631,11 @@ export default function PaymentPage({
                       aria-label="รีเฟรชสถานะการชำระเงิน"
                       className="grid size-9 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 disabled:opacity-50 dark:hover:bg-slate-800"
                     >
-                      <RefreshCw
-                        size={17}
-                        className={loading ? "animate-spin" : ""}
-                      />
+                      {loading ? (
+                        <LoadingSkeleton size={17} />
+                      ) : (
+                        <RefreshCw size={17} />
+                      )}
                     </button>
                   </div>
                   {historyError ? (
@@ -623,16 +646,7 @@ export default function PaymentPage({
                       {historyError}
                     </p>
                   ) : loading ? (
-                    <div
-                      role="status"
-                      aria-label="กำลังโหลดประวัติการชำระเงิน"
-                      className="grid min-h-24 place-items-center"
-                    >
-                      <Loader2
-                        size={23}
-                        className="animate-spin text-blue-500"
-                      />
-                    </div>
+                    <ListSkeleton label="กำลังโหลดประวัติการชำระเงิน" />
                   ) : payments.length ? (
                     <ul className="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
                       {payments.map((payment) => (
@@ -642,6 +656,7 @@ export default function PaymentPage({
                         >
                           <div>
                             <p className="font-semibold tabular-nums">
+                              {payment.packageId==="annual_ai"&&<span className="mr-2 text-xs text-violet-600">รายปี + AI · 12 เดือน</span>}
                               {payment.amount.toLocaleString("th-TH", {
                                 minimumFractionDigits: 2,
                               })}{" "}

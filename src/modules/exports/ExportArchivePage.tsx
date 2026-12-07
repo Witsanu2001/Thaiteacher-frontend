@@ -1,5 +1,7 @@
+import {ListSkeleton} from "../../shared/components/LoadingSkeleton";
+import {listExportHistory,getExportHistory,deleteExportHistory,importLocalExportHistory,type ExportHistorySummary,type ExportHistoryPage} from "../../config/services/export-history.service";
 import { useFinanceReadOnly } from "../../shared/FinanceAccess";
-import { useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import type { User } from "firebase/auth";
 import { createPortal } from "react-dom";
 import {
@@ -18,6 +20,9 @@ import {
   removeReportExport,
   type ReportExportRecord,
 } from "../../shared/funtion/reportExportArchive";
+import {toast} from "../../shared/funtion/toastStore";
+import type {DocxDraft} from "../report-form/const/docxDraft";
+const WordPreview=lazy(()=>import("../report-form/components/WordPreviewModal"));
 import { thaiDate } from "../../shared/funtion/thaiDate";
 
 const formatStyle = {
@@ -54,15 +59,72 @@ export default function ExportArchivePage({
   onPreviewCurrent?: () => void;
 }) {
   const readOnly = useFinanceReadOnly();
-  const [items, setItems] = useState<ReportExportRecord[]>(() =>
-    loadReportExports(school),
-  );
-  const [selected, setSelected] = useState<ReportExportRecord | null>(null);
-  const remove = (id: string) => {
-    if (readOnly) return;
-    if (!window.confirm("ลบประวัติรายการส่งออกนี้?")) return;
-    removeReportExport(school, id);
-    setItems(loadReportExports(school));
+  const [items,setItems]=useState<ExportHistorySummary[]>([]);
+  const [selected,setSelected]=useState<ReportExportRecord|null>(null);
+  const [archivedWord,setArchivedWord]=useState<DocxDraft>();
+  const [opening,setOpening]=useState("");
+  const [page,setPage]=useState(1);
+  const [pages,setPages]=useState<ExportHistoryPage[]>([]);
+  const [loading,setLoading]=useState(false);
+  const [error,setError]=useState("");
+  const [revision,setRevision]=useState(0);
+  const local=demo;
+  useEffect(()=>{
+    const refresh=()=>setRevision(value=>value+1);
+    window.addEventListener(local?"school-report-exported":"export-history-synced",refresh);
+    return()=>window.removeEventListener(local?"school-report-exported":"export-history-synced",refresh);
+  },[local]);
+  useEffect(()=>{
+    let cancelled=false;
+    setPage(1);setPages([]);setItems([]);setError("");setLoading(true);
+    void(async()=>{
+      try{
+        if(local){if(!cancelled)setItems(loadReportExports(school));return;}
+        if(!user)throw new Error("กรุณาเข้าสู่ระบบเพื่อดูประวัติ");
+        if(!readOnly)try{await importLocalExportHistory(user,school,loadReportExports(school),viewAsUid);}catch{if(!cancelled)toast.error("ส่งประวัติในเครื่องไม่สำเร็จ กำลังแสดงประวัติที่บันทึกบนระบบ");}
+        const result=await listExportHistory(user,school,"",viewAsUid);
+        if(!cancelled){setPages([result]);setItems(result.items);}
+      }catch{if(!cancelled)setError("โหลดประวัติไม่สำเร็จ กรุณาลองใหม่");}
+      finally{if(!cancelled)setLoading(false);}
+    })();
+    return()=>{cancelled=true;};
+  },[school,user,viewAsUid,local,readOnly,revision]);
+  const totalPages=Math.max(1,Math.ceil(items.length/10));
+  const currentPage=local?Math.min(page,totalPages):page;
+  const visibleItems=local?items.slice((currentPage-1)*10,currentPage*10):items;
+  const hasMore=local?currentPage<totalPages:!!pages[page-1]?.hasMore;
+  const navigate=async(target:number)=>{
+    if(loading||target<1)return;
+    if(local){setPage(target);return;}
+    const cached=pages[target-1];
+    if(cached){setItems(cached.items);setPage(target);return;}
+    const cursor=pages[page-1]?.nextCursor;
+    if(!user||!cursor)return;
+    setLoading(true);setError("");
+    try{const result=await listExportHistory(user,school,cursor,viewAsUid);setPages(previous=>[...previous,result]);setItems(result.items);setPage(target);}
+    catch{toast.error("โหลดหน้าถัดไปไม่สำเร็จ กรุณาลองใหม่");}
+    finally{setLoading(false);}
+  };
+  const open=async(summary:ExportHistorySummary)=>{
+    setOpening(summary.id);
+    try{
+      const item=local?loadReportExports(school).find(item=>item.id===summary.id):user?await getExportHistory(user,school,summary.id,viewAsUid):undefined;
+      if(!item)throw new Error("ไม่พบเอกสาร");
+      if(item.kind!=="cashbook"){setSelected(item);return;}
+      const {readCashbookExport}=await import("./const/cashbookExportArchive");
+      setArchivedWord(await readCashbookExport(item,user,viewAsUid));
+    }catch(error){toast.error(error instanceof Error?error.message:"เปิดฉบับส่งออกไม่สำเร็จ");}
+    finally{setOpening("");}
+  };
+  const remove=async(id:string)=>{
+    if(readOnly||loading||!window.confirm("ลบประวัติรายการส่งออกนี้?"))return;
+    setLoading(true);
+    try{
+      if(!local){if(!user)throw new Error();await deleteExportHistory(user,school,id,viewAsUid);}
+      removeReportExport(school,id);
+      setRevision(value=>value+1);
+    }catch{toast.error("ลบประวัติไม่สำเร็จ กรุณาลองใหม่");}
+    finally{setLoading(false);}
   };
   const created = (iso: string) =>
     new Intl.DateTimeFormat("th-TH", {
@@ -97,13 +159,13 @@ export default function ExportArchivePage({
           <div>
             <h3 className="font-semibold">ประวัติการส่งออก</h3>
             <p className="text-xs text-slate-500">
-              {items.length} รายการ · {school}
+              ครั้งละ 10 รายการ · {school}
             </p>
           </div>
         </div>
-        {items.length ? (
+        {error ? <div role="alert" className="p-5 text-rose-600">{error} <button onClick={()=>setRevision(value=>value+1)}>ลองใหม่</button></div> : loading && !items.length ? <ListSkeleton label="กำลังโหลดประวัติการส่งออก"/> : items.length ? (
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            {items.map((item) => (
+            {visibleItems.map((item) => (
               <article
                 key={item.id}
                 className="flex flex-wrap items-center gap-3 p-4 transition hover:bg-blue-50/30 dark:hover:bg-slate-800/50 sm:p-5"
@@ -111,8 +173,9 @@ export default function ExportArchivePage({
                 <ExportFormatIcon format={item.format} />
                 <div className="min-w-0 flex-1">
                   <h4 className="font-semibold">
-                    รายงานเงินคงเหลือประจำวัน · {thaiDate(item.date)}
+                    {item.kind==="cashbook"?(item.name||"เอกสารรายรับ–รายจ่าย"):`รายงานเงินคงเหลือประจำวัน · ${thaiDate(item.date)}`}
                   </h4>
+                  {item.kind==="cashbook"&&<p className="mt-1 text-xs text-slate-500">{item.period}{item.localOnly?" · เก็บเฉพาะเครื่องที่ส่งออก":""}</p>}
                   <p className="mt-1 text-xs text-slate-500">
                     {item.format === "Print" ? "เปิดหน้าพิมพ์" : item.format === "PDF" ? "บันทึก PDF" : `ดาวน์โหลด ${item.format}`} {" "}
                     · {created(item.createdAt)}
@@ -120,13 +183,13 @@ export default function ExportArchivePage({
                 </div>
                 <div className="flex gap-2">
                   <button
-                    onClick={() => setSelected(item)}
+                    disabled={!!opening} onClick={() => void open(item)}
                     className="rounded-lg border border-blue-200 px-3 py-2 text-sm font-semibold text-blue-700 dark:border-blue-800 dark:text-blue-300"
                   >
-                    เปิดตัวอย่าง
+                    {opening===item.id?"กำลังเปิด…":"เปิดตัวอย่าง"}
                   </button>
                   <button
-                    title={readOnly ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน" : undefined} disabled={readOnly} onClick={() => remove(item.id)}
+                    title={readOnly ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน" : undefined} disabled={readOnly||loading} onClick={() => void remove(item.id)}
                     aria-label="ลบประวัติ"
                     className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
                   >
@@ -147,7 +210,16 @@ export default function ExportArchivePage({
             </p>
           </div>
         )}
+        {!!items.length&&<nav aria-label="แบ่งหน้าประวัติการส่งออก" className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 p-4 text-sm dark:border-slate-800">
+          <p className="text-slate-500">แสดง {(currentPage-1)*10+1}–{(currentPage-1)*10+visibleItems.length} รายการ</p>
+          <div className="flex items-center gap-3">
+            <button type="button" disabled={loading||currentPage===1} onClick={()=>void navigate(currentPage-1)} className="rounded-lg border border-slate-300 px-3 py-2 disabled:opacity-40 dark:border-slate-700">ก่อนหน้า</button>
+            <span>หน้า {currentPage}</span>
+            <button type="button" disabled={loading||!hasMore} onClick={()=>void navigate(currentPage+1)} className="rounded-lg border border-slate-300 px-3 py-2 disabled:opacity-40 dark:border-slate-700">ถัดไป</button>
+          </div>
+        </nav>}
       </section>
+      {archivedWord&&<Suspense fallback={<ListSkeleton label="กำลังเปิดฉบับส่งออก…"/>}><WordPreview bytes={new Uint8Array(archivedWord.bytes)} name={archivedWord.name} readOnly={readOnly} sourceNote="ฉบับที่เก็บไว้ ณ เวลาส่งออก" onClose={()=>setArchivedWord(undefined)}/></Suspense>}
       {selected &&
         createPortal(
           <DailyReportExport
@@ -157,7 +229,7 @@ export default function ExportArchivePage({
             archive={{ layout: selected.layout, config: selected.config }}
             onClose={() => {
               setSelected(null);
-              setItems(loadReportExports(school));
+              setRevision(value=>value+1);
             }}
           />,
           document.body,

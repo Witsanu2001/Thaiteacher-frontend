@@ -1,3 +1,6 @@
+import PageSkeleton from "../../shared/components/LoadingSkeleton";
+import {configureReportExportSync} from "../../shared/funtion/reportExportArchive";
+import {createExportHistory} from "../../config/services/export-history.service";
 import { useFeedbackState } from "../../shared/funtion/useFeedbackState";
 import { signInWithGoogle } from "./signInWithGoogle";
 import { clearApiReadCache } from "../../shared/funtion/apiRequestCache";
@@ -25,6 +28,7 @@ import {
   configureStorageSync,
   isScopedDirty,
   readScopedSnapshot,
+  activeStorageUser,
   replaceScopedSnapshot,
   setStorageUser,
   setViewingUser,
@@ -109,7 +113,8 @@ async function syncOwnerState(user: User, version: number, readOnly = false, act
   const remote = await loadAppState(user);
   if (!active()) return;
   if (readOnly) {
-    replaceScopedSnapshot(user.uid, version, remote);
+    const localArchives=Object.fromEntries(Object.entries(readScopedSnapshot(user.uid,version)).filter(([key])=>key.startsWith("school-report-exports:")));
+    replaceScopedSnapshot(user.uid, version, {...localArchives,...remote});
     return;
   }
   const local = readScopedSnapshot(user.uid, version);
@@ -117,6 +122,7 @@ async function syncOwnerState(user: User, version: number, readOnly = false, act
   for (const [key, value] of Object.entries(local)) {
     if (!active()) return;
     if (
+      key.startsWith("school-report-exports:") ||
       key === "school-finances-v2" ||
       key.startsWith("school-finances-conflict-backup:")
     ) {
@@ -199,6 +205,7 @@ export default function AuthGate({
       setStorageUser(null);
       setViewingUser(null);
       configureStorageSync(null);
+      configureReportExportSync(null);
       setUser(current);
       setProfile(null);
       removalRef.current = false;
@@ -239,7 +246,9 @@ export default function AuthGate({
         else {
           setStorageUser(current.uid, value.dataVersion || 0);
           const canWrite = hasWriteAccess(value);
+          configureReportExportSync(!canWrite?null:record=>{const target=activeStorageUser();return createExportHistory(current,record,target&&target!==current.uid?target:undefined);});
           configureStorageSync(!canWrite ? null : (uid, key, data) =>
+            key.startsWith("school-report-exports:") ||
             key === "school-finances-v2" ||
             key.startsWith("school-finances-conflict-backup:")
               ? Promise.resolve()
@@ -291,6 +300,7 @@ export default function AuthGate({
       if (!active || typeof data?.schoolRemovalId !== "string" || !data.schoolRemovalId) return;
       removalRef.current = true;
       configureStorageSync(null);
+      configureReportExportSync(null);
       setViewingUser(null);
       clearStorageForUser(user.uid);
       clearApiReadCache();
@@ -399,8 +409,8 @@ export default function AuthGate({
   if (user && removal) return <SchoolRemovalPopup key={removal.id} user={user} id={removal.id} school={removal.school} />;
   if (loading)
     return (
-      <main className="grid min-h-screen place-items-center bg-slate-950 text-white">
-        <span role="status" aria-label="กำลังตรวจสอบบัญชี" className="size-10 motion-safe:animate-spin rounded-full border-[3px] border-blue-200/40 border-t-sky-300"/>
+      <main className="min-h-screen bg-slate-950 text-white">
+        <PageSkeleton label="กำลังตรวจสอบบัญชี"/>
       </main>
     );
   if (!user) return <DemoApp onLogin={() => void login()} loginError={error} />;
@@ -591,10 +601,10 @@ export default function AuthGate({
               />
             </label>
           </div>
-          <p className="mt-4 text-xs text-slate-500">
+          {/* <p className="mt-4 text-xs text-slate-500">
             บัญชีที่เข้าสู่ระบบ: {user?.email || profile.email} · UID:{" "}
             {user?.uid}
-          </p>
+          </p> */}
           {error && (
             <p role="alert" className="mt-3 text-sm text-rose-600">
               {error}

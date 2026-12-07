@@ -1,3 +1,6 @@
+import AdminAIAccessPanel from "./components/AdminAIAccessPanel";
+import {ListSkeleton} from "../../shared/components/LoadingSkeleton";
+import ModalPortal from "../../shared/components/ModalPortal";
 import { useFeedbackState } from "../../shared/funtion/useFeedbackState";
 import { promotionOf } from "./const/promotion";
 import AdminPaymentsPanel from "./components/AdminPaymentsPanel";
@@ -95,6 +98,7 @@ export default function AdminUsersPage({
   dark: boolean;
   onToggleDark: () => void;
 }) {
+  const [tab,setTab]=useState<"users"|"ai">("users");
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useFeedbackState("error");
@@ -214,6 +218,7 @@ export default function AdminUsersPage({
         onToggleDark={onToggleDark}
       />
       <main className="app-page space-y-5">
+        <div role="tablist" aria-label="จัดการผู้ใช้งาน" className="flex gap-2 rounded-2xl border border-slate-200 bg-white p-2 dark:border-slate-800 dark:bg-slate-900">{([['users','ผู้ใช้งาน'],['ai','สิทธิ์ AI']] as const).map(([value,label])=><button key={value} data-tour={value==="ai"?"admin-ai-access":undefined} type="button" role="tab" aria-selected={tab===value} onClick={()=>setTab(value)} className={`rounded-xl px-5 py-3 text-sm font-semibold ${tab===value?"bg-blue-600 text-white":"text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"}`}>{label}</button>)}</div>
         <section data-tour="admin-user-list" className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center gap-3">
             <span className="grid size-11 place-items-center rounded-xl bg-blue-100 text-blue-600 dark:bg-blue-950">
@@ -244,9 +249,10 @@ export default function AdminUsersPage({
             {error}
           </p>
         )}
+        {tab==="ai"?<AdminAIAccessPanel user={user} users={filtered} loading={loading} now={now} onUserUpdated={updated=>setUsers(current=>current.map(item=>item.uid===updated.uid?updated:item))}/>:<>
         <AdminPaymentsPanel user={user} onUserUpdated={updated => setUsers(current => current.map(item => item.uid === updated.uid ? updated : item))} />
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-          {loading ? null : filtered.length === 0 ? (
+          {loading ? <ListSkeleton/> : filtered.length === 0 ? (
             <p className="p-8 text-center text-sm text-slate-500">
               ไม่พบผู้ใช้
             </p>
@@ -391,9 +397,10 @@ export default function AdminUsersPage({
             </>
           )}
         </section>
+        </>}
       </main>
       {editing && draft && (
-        <div
+        <ModalPortal><div
           className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-3 sm:p-6"
           role="presentation"
           onMouseDown={(e) => {
@@ -579,7 +586,7 @@ export default function AdminUsersPage({
               </button>
             </div>
           </form>
-        </div>
+        </div></ModalPortal>
       )}
     </div>
   );

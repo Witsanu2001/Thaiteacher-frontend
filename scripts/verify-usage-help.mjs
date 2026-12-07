@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'vite';
+import {chromium,expect} from '@playwright/test';
+const server=await createServer({server:{host:'127.0.0.1',port:0}});await server.listen();
+const browser=await chromium.launch({channel:'chromium',headless:true});
+try{
+ const page=await browser.newPage({viewport:{width:1280,height:800}});const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ const requests=[];let nextPath='/finance/school-finance';
+ await page.route('**/api/ai/chat',route=>{
+  const data=route.request().postDataJSON();requests.push(data);
+  assert.equal(data.mode,'help');assert.equal(data.pageStep,4);assert.equal(data.attachment,undefined);assert.equal(data.viewAsUid,undefined);
+  return route.fulfill({json:{reply:'ขั้นตอนที่ 4 ใช้แก้ยอดในช่องที่เลือก กดปุ่มด้านล่างเพื่อดูตรงขั้นตอนนี้',tourPath:nextPath,tourStep:4}});
+ });
+ const url=server.resolvedUrls.local[0]+'scripts/fixtures/usage-help.html';
+ await page.goto(url);
+ const icon=page.getByRole('button',{name:'คู่มือและถามวิธีใช้งาน',exact:true});
+ const iconBox=await icon.boundingBox();assert.ok(iconBox.x>1150&&iconBox.y>700,'help must be bottom right');await icon.click();
+ await page.getByLabel('จุดที่สงสัย',{exact:true}).selectOption('4');
+ await page.getByRole('textbox',{name:'ถามเกี่ยวกับการใช้งาน',exact:true}).fill('ขั้นตอนที่ 4 ทำงานอย่างไร ยังไม่เข้าใจ');
+ await page.getByRole('button',{name:'ส่งคำถามวิธีใช้งาน',exact:true}).click();
+ await page.getByRole('button',{name:'พาไปขั้นตอนที่ 4 · ภาพรวมงบประมาณ',exact:true}).click();
+ await expect(page.locator('#tour-title')).toHaveText('แก้ยอดจากช่องในตาราง');
+ await page.getByRole('button',{name:'ไม่เข้าใจขั้นตอนนี้ · ถาม AI',exact:true}).click();
+ await expect(page.getByRole('textbox',{name:'ถามเกี่ยวกับการใช้งาน',exact:true})).toHaveValue(/ขั้นตอนที่ 4/);
+ assert.equal(await page.evaluate(()=>localStorage.getItem('thaiteacher-page-tour-v1:teacher:help-fixture:/finance/school-finance')),null,'pausing to ask must not complete the tour');
+ nextPath='/finance/income-expense';
+ await page.getByRole('button',{name:'ส่งคำถามวิธีใช้งาน',exact:true}).click();
+ await page.getByRole('button',{name:'พาไปขั้นตอนที่ 4 · รายรับ–รายจ่าย',exact:true}).click();
+ const title=await page.evaluate(async()=>{const {pageTours}=await import('/src/shared/const/tourContent.ts');return pageTours['/finance/income-expense'].steps[3].title;});
+ await expect(page.locator('#tour-title')).toHaveText(title);
+ await page.getByRole('button',{name:'ปิดคำแนะนำ',exact:true}).click();
+ await page.setViewportSize({width:390,height:600});await icon.click();
+ const dialog=page.getByRole('dialog',{name:'ถามวิธีใช้งาน',exact:true});const box=await dialog.boundingBox();assert.ok(box.x>=0&&box.y>=0&&box.x+box.width<=390&&box.y+box.height<=600);
+ await page.getByRole('link',{name:'คู่มือการใช้งานทั้งหมด',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'คู่มือการใช้งาน',exact:true})).toBeVisible();
+ await page.getByRole('textbox',{name:'ค้นหาคู่มือ',exact:true}).fill('รายรับ–รายจ่าย');
+ const detail=page.locator('details').filter({has:page.locator('summary').filter({hasText:'รายรับ–รายจ่าย'})}).first();await detail.locator('summary').click();
+ await detail.getByRole('button',{name:'พาไปขั้นตอนที่ 4',exact:true}).click();
+ await expect(page.locator('#tour-title')).toHaveText(title);
+ await page.goto(url+'?ai=0');await icon.click();
+ await expect(page.getByRole('textbox',{name:'ถามเกี่ยวกับการใช้งาน',exact:true})).toHaveCount(0);
+ await page.getByLabel('จุดที่สงสัย',{exact:true}).selectOption('4');await page.getByRole('button',{name:'พาไปขั้นตอนที่ 4',exact:true}).click();
+ await expect(page.locator('#tour-title')).toHaveText('แก้ยอดจากช่องในตาราง');
+ assert.equal(requests.length,2);assert.deepEqual(errors,[]);
+ console.log('PASS contextual help: direct step 4, pause/ask/resume, cross-page step 4, manual search, mobile bounds and no-AI manual tour');
+}finally{await browser.close();await server.close();}

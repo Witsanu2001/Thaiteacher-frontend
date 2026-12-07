@@ -1,0 +1,16 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import ts from 'typescript';
+import * as XLSX from 'xlsx';
+const source=ts.transpileModule(fs.readFileSync('src/shared/funtion/readDailyWorkbook.ts','utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText.replace("'xlsx'",JSON.stringify(import.meta.resolve('xlsx')));
+const {readDailyWorkbook}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+const table=amount=>[['โรงเรียนทดสอบ'],['ประเภท','เงินสด','เงินฝากธนาคาร','เงินฝากส่วนราชการผู้เบิก','รวม','หมายเหตุ'],['เงินรายได้สถานศึกษา',amount,'2,000.50',0,'','ยอดตั้งต้น'],['รวมทั้งสิ้น',0]];
+function file(sheets){const book=XLSX.utils.book_new();for(const [name,rows] of sheets)XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet(rows),name);return new File([XLSX.write(book,{type:'array',bookType:'xlsx'})],'ยอดตั้งต้น.xlsx');}
+test('a single non-date sheet imports as the selected starting day',async()=>{const result=await readDailyWorkbook(file([['ยอดตั้งต้น',table(500)]]),{reportDate:'2026-12-05'});assert.equal(result.reports.length,1);assert.equal(result.reports[0].date,'2026-12-05');assert.equal(result.reports[0].rows[0].bank,2000.5);assert.equal(result.reports[0].rows[0].cash,500);});
+test('multiple valid sheets are choices; old sheet names never override selected date',async()=>{const result=await readDailyWorkbook(file([['คำแนะนำ',[['คำแนะนำ']]],['051169',table(100)],['ยอดใหม่',table(900)]]),{reportDate:'2026-12-05'});assert.deepEqual(result.reports.map(r=>[r.sourceSheet,r.date]),[['051169','2026-12-05'],['ยอดใหม่','2026-12-05']]);assert.deepEqual(result.skipped,['คำแนะนำ']);});
+test('missing balance tables fail without requiring date sheet names',async()=>{await assert.rejects(readDailyWorkbook(file([['Sheet1',[['ไม่มีตาราง']]]]),{reportDate:'2026-12-05'}),/ไม่พบตารางยอดเงิน/);});
+
+test('incomplete worksheet dimensions do not hide existing balance columns',async()=>{const {default:JSZip}=await import('jszip');const original=file([['หน้า 1',table(9341)]]);const zip=await JSZip.loadAsync(await original.arrayBuffer());const part='xl/worksheets/sheet1.xml';zip.file(part,(await zip.file(part).async('string')).replace(/<dimension ref="[^"]+"\s*\/>/,'<dimension ref="D1:F5"/>'));const result=await readDailyWorkbook(new File([await zip.generateAsync({type:'uint8array'})],'export.xlsx'),{reportDate:'2026-12-05'});assert.equal(result.school,'โรงเรียนทดสอบ');assert.equal(result.reports[0].rows[0].cash,9341);assert.equal(result.reports[0].rows[0].bank,2000.5);assert.equal(result.reports[0].rows.length,1);});
+test('offset and reordered columns preserve amounts and notes',async()=>{const result=await readDailyWorkbook(file([['ยอดตั้งต้น',[['','ประเภทเงิน','หมายเหตุ','เงินฝากธนาคาร','เงินสด','เงินฝากส่วนราชการผู้เบิก'],['','เงินรายได้สถานศึกษา','ตรวจสอบ',500,100,20],['','รวมทั้งสิ้น','',500,100,20]]]]),{reportDate:'2026-12-05'});assert.equal(result.reports[0].rows[0].cash,100);assert.equal(result.reports[0].rows[0].bank,500);assert.equal(result.reports[0].rows[0].government,20);assert.equal(result.reports[0].rows[0].note,'ตรวจสอบ');});
+export {readDailyWorkbook};

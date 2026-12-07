@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict';import {createServer} from 'vite';import {chromium,expect} from '@playwright/test';
+const server=await createServer({server:{host:'127.0.0.1',port:0}});await server.listen();const browser=await chromium.launch({channel:'chromium',headless:true});
+try{const page=await browser.newPage({viewport:{width:1280,height:800}});const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto(server.resolvedUrls.local[0]+'scripts/fixtures/report-setup.html');
+await page.getByRole('button',{name:'เตรียมรายการประเภทเงิน',exact:true}).click();
+let modal=page.locator('[aria-modal=true]').last();await modal.getByRole('heading',{name:'เตรียมรายการประเภทเงิน'}).waitFor();
+const first=modal.locator('article').first();await first.getByRole('combobox').first().selectOption('2');assert.equal(await first.evaluate(el=>el.style.marginLeft),'40px');
+const count=await modal.locator('article').count();
+await first.getByRole('button',{name:'＋ แทรกล่าง',exact:true}).click();
+assert.equal(await modal.locator('article').count(),count+1);
+await modal.getByLabel('ชื่อรายการที่ 2',{exact:true}).fill('รายการทดสอบย้าย');
+await modal.getByLabel('ย้ายรายการที่ 2 ไปบรรทัด',{exact:true}).selectOption({value:'3'});
+await expect(modal.getByLabel('ชื่อรายการที่ 4',{exact:true})).toHaveValue('รายการทดสอบย้าย');
+await modal.getByLabel('เลื่อนรายการที่ 4 ขึ้น',{exact:true}).click();
+await expect(modal.getByLabel('ชื่อรายการที่ 3',{exact:true})).toHaveValue('รายการทดสอบย้าย');
+await modal.getByLabel('ลบ รายการทดสอบย้าย',{exact:true}).click();
+assert.equal(await modal.locator('article').count(),count);
+await modal.getByRole('button',{name:'บันทึกรายการให้โรงเรียน',exact:true}).click();
+await page.getByRole('button',{name:'เริ่มใช้งาน',exact:true}).click();
+await page.getByRole('button',{name:'Preview',exact:true}).waitFor();
+assert.equal(await page.getByPlaceholder('ยังไม่กรอก').count(),0);
+assert.equal(await page.getByRole('button',{name:'ตรวจสอบยอดตั้งต้น',exact:true}).count(),0);
+await page.getByRole('button',{name:'แก้ไขฟอร์ม',exact:true}).click();modal=page.locator('[aria-modal=true]').last();await modal.locator('article').first().getByRole('combobox').first().selectOption('1');await modal.getByRole('button',{name:'บันทึกรายการให้โรงเรียน',exact:true}).click();await page.getByRole('button',{name:'Preview',exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'แก้ไข bank เงินรายได้แผ่นดิน',exact:true}).innerText(),'0.00');assert.equal(await page.locator('th[scope=row] span').filter({hasText:'เงินงบประมาณ'}).first().evaluate(el=>el.style.paddingLeft),'20px');await page.route('**/api/v1/schools/finance/budget-reports?**',route=>route.fulfill({json:{events:[{id:'fixture',activity:{at:'2026-12-06T12:00:00Z',kind:'balance',actor:{uid:'fixture',name:'ครูทดสอบ',email:'fixture@example.test'}},changes:[{rowIndex:3,before:{name:'เงินรายหัว',cash:0,bank:35103.97,government:0},after:{name:'เงินรายหัว',cash:2000,bank:33103.97,government:0}}]}]}}));
+await page.goto(server.resolvedUrls.local[0]+'scripts/fixtures/budget-history.html');
+await expect(page.getByText('▲ เพิ่ม 2,000.00',{exact:true})).toBeVisible();
+await expect(page.getByText('▼ ลด 2,000.00',{exact:true})).toBeVisible();
+await expect(page.getByText('ครูทดสอบ',{exact:true})).toBeVisible();
+assert.deepEqual(errors,[]);console.log('PASS template-only setup, immediate indent, direct zero-balance start without opening-balance wizard');
+}finally{await browser.close();await server.close();}

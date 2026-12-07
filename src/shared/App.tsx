@@ -1,3 +1,5 @@
+import UsageHelp from "./components/UsageHelp";
+import {ActorDisplayNamesContext} from "./ActorDisplayNames";
 import { useFeedbackState } from "./funtion/useFeedbackState";
 import SchoolInvitationPage from "../modules/profile/SchoolInvitationPage";
 import WebsiteVisitTracker from "./components/WebsiteVisitTracker";
@@ -27,6 +29,7 @@ type AppProfile = Pick<
   | "dataVersion"
   | "role"
   | "tourCompleted"
+  | "aiPaidUntil"
 >;
 type AccessState = "trial" | "paid" | "lifetime" | "expired";
 
@@ -128,6 +131,7 @@ function AppContent({
     }
   };
   return (
+    <ActorDisplayNamesContext.Provider value={{[user.uid]:profile.displayName,...(viewing?{[viewing.uid]:viewing.displayName}:{})}}>
     <div
       className={
         dark ? "dark min-h-dvh print:min-h-0" : "min-h-dvh print:min-h-0"
@@ -169,7 +173,7 @@ function AppContent({
 
           <AppRoutes
             isAdmin={isAdmin}
-            aiAllowed={isAdmin || accessState === "lifetime"}
+            aiAllowed={isAdmin || accessState === "lifetime" || (accessState==="paid"&&Date.parse(profile.aiPaidUntil||"")>Date.now())}
             viewing={viewing}
             profileSchoolName={profile.schoolName}
             user={user}
@@ -183,9 +187,13 @@ function AppContent({
             onView={startViewing}
             viewBusy={viewBusy}
           />
-          {!isAdmin && !readOnly && (
+          <UsageHelp key={`${user.uid}:${profile.dataVersion||0}`} user={user} admin={isAdmin} allowFinance={!isAdmin||Boolean(viewing)} canTour={!readOnly} aiAllowed={isAdmin||accessState==="lifetime"||(accessState==="paid"&&Date.parse(profile.aiPaidUntil||"")>Date.now())}/>
+          {!readOnly && (
             <GuidedTour
               accountKey={user.uid}
+              autoStart={!isAdmin&&location.pathname!=="/guide"&&location.pathname!=="/billing"}
+              mode={isAdmin?"admin":"teacher"}
+              aiAllowed={isAdmin||accessState==="lifetime"||(accessState==="paid"&&Date.parse(profile.aiPaidUntil||"")>Date.now())}
               dark={dark}
               user={user}
               completedTours={profile.tourCompleted}
@@ -194,6 +202,7 @@ function AppContent({
         </div>
       </div>
     </div>
+    </ActorDisplayNamesContext.Provider>
   );
 }
 

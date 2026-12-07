@@ -1,3 +1,11 @@
+/* eslint-disable react-hooks/set-state-in-effect */
+import {
+  expenseTypes,
+  expenseTypeLabel,
+  type ExpenseType,
+} from "../../shared/const/expenseTypes";
+import PageSkeleton from "../../shared/components/LoadingSkeleton";
+import ModalPortal from "../../shared/components/ModalPortal";
 import TransactionAuthorLine from "../../shared/components/TransactionAuthorLine";
 import { useSearchParams } from "react-router-dom";
 import { useFeedbackState } from "../../shared/funtion/useFeedbackState";
@@ -6,12 +14,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import {
   ArrowLeft,
+  ChevronDown,
   FileSpreadsheet,
   Paperclip,
   Pencil,
   Plus,
   Search,
   Trash2,
+  X,
 } from "lucide-react";
 import { useFinancePage } from "../schoolFinance/const/financePageState";
 import {
@@ -27,11 +37,14 @@ import {
 import ThaiDatePicker from "../../shared/components/ThaiDatePicker";
 import { readProjectWorkbook } from "./const/readProjectWorkbook";
 import ProjectEditor from "./components/ProjectEditor";
+import DepartmentSpendingDashboard from "./components/DepartmentSpendingDashboard";
 import ActivityBalanceCard from "./components/ActivityBalanceCard";
 import { projectFundUsage } from "./const/projectFundUsage";
 import { thaiDate } from "../../shared/funtion/thaiDate";
 import {
   newId,
+  projectNameError,
+  ProjectInputError,
   projectBudget,
   projectExpenseId,
   type SchoolProject,
@@ -60,12 +73,15 @@ const input =
 const button =
   "inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold";
 const saveError = (cause: unknown) =>
-  axios.isAxiosError(cause) && cause.response?.status === 409
-    ? "ข้อมูลถูกแก้ไขจากอีกเครื่อง กรุณารีเฟรชหน้าแล้วลองใหม่"
-    : axios.isAxiosError(cause) && cause.response?.status === 422
-      ? "ปรับยอดรายวันไม่ได้ กรุณาตรวจประเภทเงิน ช่องทางจ่าย และยอดคงเหลือของวันที่เลือก"
-      : "บันทึกข้อมูลโครงการไม่สำเร็จ กรุณาลองใหม่";
+  cause instanceof ProjectInputError
+    ? cause.message
+    : axios.isAxiosError(cause) && cause.response?.status === 409
+      ? "ข้อมูลถูกแก้ไขจากอีกเครื่อง กรุณารีเฟรชหน้าแล้วลองใหม่"
+      : axios.isAxiosError(cause) && cause.response?.status === 422
+        ? "ปรับยอดรายวันไม่ได้ กรุณาตรวจประเภทเงิน ช่องทางจ่าย และยอดคงเหลือของวันที่เลือก"
+        : "บันทึกข้อมูลโครงการไม่สำเร็จ กรุณาลองใหม่";
 type ExpenseDraft = {
+  expenseType?: ExpenseType;
   activityId: string;
   allocationId: string;
   date: string;
@@ -136,8 +152,16 @@ export default function ProjectWorkspacePage() {
     (!sourceDate || entry.date === sourceDate) &&
     (!sourceCategory || entry.category === sourceCategory) &&
     (!sourceEntry || entry.id === sourceEntry);
-  const { fiscalYear, yearReports, user, viewAsUid, demo, tourActive } =
-    useFinancePage();
+  const {
+    school,
+    fiscalYear,
+    yearReports,
+    user,
+    viewAsUid,
+    demo,
+    tourActive,
+    onProjectCount,
+  } = useFinancePage();
   const [projects, setProjects] = useState<SchoolProject[]>([]);
   const [expenses, setExpenses] = useState<PreviewExpense[]>([]);
   const [selectedId, setSelectedId] = useState("");
@@ -149,12 +173,18 @@ export default function ProjectWorkspacePage() {
   );
   const [query, setQuery] = useState("");
   const [department, setDepartment] = useState("ทั้งหมด");
+  const [ownerFilter, setOwnerFilter] = useState("");
+  const [spendingView, setSpendingView] = useState("departments");
+  useEffect(() => {
+    setOwnerFilter("");
+  }, [school, fiscalYear, user?.uid, viewAsUid]);
   const [error, setError] = useFeedbackState("error");
   const scope = demo ? "demo" : `${user?.uid || ""}:${viewAsUid || ""}`;
   const [loadedScope, setLoadedScope] = useState(demo ? "demo" : "");
   const loading = loadedScope !== scope;
   const [saving, setSaving] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (demo) {
       let active = true;
@@ -272,6 +302,10 @@ export default function ProjectWorkspacePage() {
   const yearProjects = displayProjects.filter(
     (project) => project.fiscalYear === fiscalYear,
   );
+  useEffect(() => {
+    onProjectCount?.(loading ? undefined : yearProjects.length);
+    return () => onProjectCount?.(undefined);
+  }, [onProjectCount, loading, yearProjects.length]);
   const departments = [
     ...new Set(
       yearProjects.map((project) => project.department).filter(Boolean),
@@ -304,6 +338,7 @@ export default function ProjectWorkspacePage() {
     (project) =>
       (!sourceFilter || viewExpenseFor(project.id).some(matchesSource)) &&
       (department === "ทั้งหมด" || department === project.department) &&
+      (!ownerFilter || ownerFilter === project.owner) &&
       `${project.name} ${project.owner} ${project.department}`
         .toLocaleLowerCase("th")
         .includes(query.toLocaleLowerCase("th")),
@@ -391,6 +426,7 @@ export default function ProjectWorkspacePage() {
       ) {
         setSelectedId("");
         setDepartment("ทั้งหมด");
+        setOwnerFilter("");
         setQuery("");
       }
       if (
@@ -431,8 +467,10 @@ export default function ProjectWorkspacePage() {
   }, [tourActive, selectedId, draft?.id, expenseDraft?.activityId]);
   const saveDraft = async () => {
     if (readOnly) return;
-    if (!draft?.name.trim()) {
-      setError("กรอกชื่อโครงการ");
+    if (!draft) return;
+    const nameError = projectNameError(draft.name);
+    if (nameError) {
+      setError(nameError);
       return;
     }
     if (
@@ -584,6 +622,12 @@ export default function ProjectWorkspacePage() {
   const saveExpense = async () => {
     if (readOnly) return;
     if (!selected || !expenseDraft) return;
+    if (!expenseDraft.expenseType) {
+      setError(
+        "เลือกงบประมาณจำแนกตามรายจ่าย: ค่าตอบแทน ค่าใช้สอย หรือค่าวัสดุ",
+      );
+      return;
+    }
     const amount = parseMoneyInput(expenseDraft.amount);
     if (
       !expenseDraft.activityId ||
@@ -859,7 +903,7 @@ export default function ProjectWorkspacePage() {
     }
   };
 
-  if (loading) return null;
+  if (loading) return <PageSkeleton />;
 
   return (
     <div className="space-y-5 text-slate-900 dark:text-slate-100">
@@ -1017,9 +1061,6 @@ export default function ProjectWorkspacePage() {
                   <h4 data-tour="project-expense-list" className="font-bold">
                     ค่าใช้จ่ายรายกิจกรรม
                   </h4>
-                  <p className="text-sm text-slate-500">
-                    บันทึกแล้วเชื่อมทะเบียนรายจ่ายและรายงานเงินคงเหลือประจำวัน
-                  </p>
                 </div>
                 <button
                   type="button"
@@ -1080,6 +1121,9 @@ export default function ProjectWorkspacePage() {
                           )?.name
                         }{" "}
                         · {entry.description}
+                        <span className="ml-2 inline-block rounded-lg bg-violet-50 px-2 py-1 text-xs font-medium text-violet-700 dark:bg-violet-950 dark:text-violet-300">
+                          {expenseTypeLabel(entry.expenseType)}
+                        </span>
                       </p>
                       <p className="mt-1 text-xs text-slate-500">
                         {entry.category} ·{" "}
@@ -1126,6 +1170,7 @@ export default function ProjectWorkspacePage() {
                                 category: entry.category,
                                 account: entry.account || "",
                                 description: entry.description,
+                                expenseType: entry.expenseType,
                                 amount: money(entry.amount),
                                 documentNo: entry.documentNo,
                                 attachment: entry.attachment,
@@ -1171,52 +1216,6 @@ export default function ProjectWorkspacePage() {
         </div>
       ) : (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-xl font-bold">รายการโครงการ</h2>
-              <p className="text-sm text-slate-500">
-                {yearProjects.length} โครงการในปีงบประมาณ {fiscalYear}
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <input
-                ref={fileRef}
-                type="file"
-                accept=".xlsx,.xls"
-                className="hidden"
-                onChange={(event) => void readFile(event.target.files?.[0])}
-              />
-              <button
-                type="button"
-                title={
-                  readOnly
-                    ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน"
-                    : undefined
-                }
-                disabled={readOnly}
-                onClick={() => fileRef.current?.click()}
-                className={`${button} border border-blue-200 text-blue-700 dark:border-blue-900 dark:text-blue-300`}
-              >
-                <FileSpreadsheet size={17} />
-                นำเข้า Excel
-              </button>
-              <button
-                type="button"
-                data-tour="project-create"
-                title={
-                  readOnly
-                    ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน"
-                    : undefined
-                }
-                disabled={readOnly}
-                onClick={() => openEditor()}
-                className={`${button} bg-blue-600 text-white`}
-              >
-                <Plus size={17} />
-                เพิ่มโครงการ
-              </button>
-            </div>
-          </div>
           <section
             aria-label="สรุปงบโครงการ"
             className="grid gap-3 sm:grid-cols-3"
@@ -1256,117 +1255,248 @@ export default function ProjectWorkspacePage() {
               </div>
             ))}
           </section>
-          <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-bold">ใช้จ่ายจากประเภทเงิน</h3>
-              <span className="text-xs text-slate-500">
-                {fundReportDate
-                  ? `อ้างอิงรายงานเงินคงเหลือประจำวันที่ ${thaiDate(fundReportDate)}`
-                  : "ยังไม่มีรายงานเงินคงเหลือประจำวัน"}
+          <details className="group rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg focus-visible:outline-2 focus-visible:outline-blue-500 [&::-webkit-details-marker]:hidden">
+              <span className="font-bold">ใช้จ่ายจากประเภทเงิน</span>
+              <span className="inline-flex items-center gap-2 text-sm font-semibold text-blue-600 dark:text-blue-300">
+                <span className="group-open:hidden">ดูรายละเอียด</span>
+                <span className="hidden group-open:inline">ย่อรายละเอียด</span>
+                <ChevronDown
+                  size={18}
+                  className="transition-transform group-open:rotate-180"
+                />
               </span>
-            </div>
-            {categoryUsage.length ? (
-              <div className="mt-3 grid gap-3 lg:grid-cols-2">
-                {categoryUsage.map(
-                  ({ category, total, spent, remaining, usedPercent }) => (
-                    <div
-                      key={category}
-                      className="min-w-0 rounded-xl bg-slate-50 px-4 py-4 dark:bg-slate-800"
-                    >
-                      <p className="font-semibold" title={category}>
-                        {category}
-                      </p>
-                      {remaining === null ? (
-                        <p className="mt-3 text-sm text-slate-500">
-                          ไม่พบประเภทเงินนี้ในรายงานล่าสุด
-                        </p>
-                      ) : (
-                        <>
-                          <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2">
-                            <span className="text-sm text-slate-500">
-                              คงเหลือในรายงาน
-                            </span>
-                            <strong className="text-xl tabular-nums text-emerald-700 dark:text-emerald-300">
-                              {money(remaining)}{" "}
-                              <span className="text-sm font-medium">บาท</span>
-                            </strong>
-                          </div>
-                          <div className="mt-3 grid gap-1 text-sm tabular-nums sm:grid-cols-2">
-                            <span className="font-semibold text-rose-600 dark:text-rose-300">
-                              ใช้ในโครงการ {usedPercent.toFixed(1)}%{" "}
-                              <span className="font-normal">
-                                ({money(spent)} บาท)
-                              </span>
-                            </span>
-                            <span className="font-semibold text-emerald-700 dark:text-emerald-300 sm:text-right">
-                              เหลือ{" "}
-                              {total && total > 0
-                                ? Math.max(
-                                    0,
-                                    (remaining / total) * 100,
-                                  ).toFixed(1)
-                                : "0.0"}
-                              %
-                            </span>
-                          </div>
-                          <div
-                            role="meter"
-                            aria-label={`${category} ใช้ในโครงการ`}
-                            aria-valuemin={0}
-                            aria-valuemax={100}
-                            aria-valuenow={Math.min(
-                              100,
-                              Math.max(0, usedPercent),
-                            )}
-                            aria-valuetext={`ใช้ในโครงการ ${usedPercent.toFixed(1)}% คงเหลือ ${money(remaining)} บาท`}
-                            className="mt-2 flex h-2.5 overflow-hidden rounded-full bg-emerald-400 dark:bg-emerald-600"
-                          >
-                            <div
-                              className="h-full bg-rose-500 transition-[width]"
-                              style={{
-                                width: `${Math.min(100, Math.max(0, usedPercent))}%`,
-                              }}
-                            />
-                          </div>
-                          <p className="mt-2 text-xs text-slate-500">
-                            ยอดอ้างอิง {money(total || 0)} บาท = คงเหลือล่าสุด +
-                            ใช้ในโครงการถึงวันที่รายงาน
-                          </p>
-                        </>
-                      )}
-                    </div>
-                  ),
-                )}
+            </summary>
+            <div className="mt-4 border-t border-slate-200 pt-3 dark:border-slate-800">
+              <div className="flex justify-end">
+                <label className="flex items-center gap-2 text-sm text-slate-500">
+                  รูปแบบ
+                  <select
+                    aria-label="รูปแบบแดชบอร์ดการใช้จ่าย"
+                    value={spendingView}
+                    onChange={(e) => setSpendingView(e.target.value)}
+                    className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  >
+                    <option value="departments">แยกตามฝ่าย</option>
+                    <option value="funds">
+                      รายละเอียดประเภทเงิน
+                    </option>
+                  </select>
+                </label>
               </div>
-            ) : (
-              <p className="mt-3 text-sm text-slate-500">
-                ยังไม่มีประเภทเงินที่ใช้ในโครงการ
-              </p>
-            )}
-          </section>
-          <section className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 md:grid-cols-[minmax(12rem,16rem)_minmax(0,1fr)]">
-            <select
-              data-tour="project-filter"
-              aria-label="เลือกฝ่าย"
-              value={department}
-              onChange={(event) => setDepartment(event.target.value)}
-              className="min-w-0 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-800"
-            >
-              <option>ทั้งหมด</option>
-              {departments.map((item) => (
-                <option key={item}>{item}</option>
-              ))}
-            </select>
-            <label className="flex min-w-0 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-slate-800">
+              {spendingView === "departments" ? (
+                <DepartmentSpendingDashboard
+                  projects={yearProjects}
+                  expenses={yearExpenses}
+                />
+              ) : (
+                <div>
+                  <div className="mt-4 border-t border-slate-200 pt-3 dark:border-slate-800">
+                    <p className="text-xs text-slate-500">
+                      {fundReportDate
+                        ? `อ้างอิงรายงานเงินคงเหลือประจำวันที่ ${thaiDate(fundReportDate)}`
+                        : "ยังไม่มีรายงานเงินคงเหลือประจำวัน"}
+                    </p>
+                    {categoryUsage.length ? (
+                      <div className="mt-3 grid gap-3 lg:grid-cols-2">
+                        {categoryUsage.map(
+                          ({
+                            category,
+                            total,
+                            spent,
+                            remaining,
+                            usedPercent,
+                          }) => (
+                            <div
+                              key={category}
+                              className="min-w-0 rounded-xl bg-slate-50 px-4 py-4 dark:bg-slate-800"
+                            >
+                              <p className="font-semibold" title={category}>
+                                {category}
+                              </p>
+                              {remaining === null ? (
+                                <p className="mt-3 text-sm text-slate-500">
+                                  ไม่พบประเภทเงินนี้ในรายงานล่าสุด
+                                </p>
+                              ) : (
+                                <>
+                                  <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2">
+                                    <span className="text-sm text-slate-500">
+                                      คงเหลือในรายงาน
+                                    </span>
+                                    <strong className="text-xl tabular-nums text-emerald-700 dark:text-emerald-300">
+                                      {money(remaining)}{" "}
+                                      <span className="text-sm font-medium">
+                                        บาท
+                                      </span>
+                                    </strong>
+                                  </div>
+                                  <div className="mt-3 grid gap-1 text-sm tabular-nums sm:grid-cols-2">
+                                    <span className="font-semibold text-rose-600 dark:text-rose-300">
+                                      ใช้ในโครงการ {usedPercent.toFixed(1)}%{" "}
+                                      <span className="font-normal">
+                                        ({money(spent)} บาท)
+                                      </span>
+                                    </span>
+                                    <span className="font-semibold text-emerald-700 dark:text-emerald-300 sm:text-right">
+                                      เหลือ{" "}
+                                      {total && total > 0
+                                        ? Math.max(
+                                            0,
+                                            (remaining / total) * 100,
+                                          ).toFixed(1)
+                                        : "0.0"}
+                                      %
+                                    </span>
+                                  </div>
+                                  <div
+                                    role="meter"
+                                    aria-label={`${category} ใช้ในโครงการ`}
+                                    aria-valuemin={0}
+                                    aria-valuemax={100}
+                                    aria-valuenow={Math.min(
+                                      100,
+                                      Math.max(0, usedPercent),
+                                    )}
+                                    aria-valuetext={`ใช้ในโครงการ ${usedPercent.toFixed(1)}% คงเหลือ ${money(remaining)} บาท`}
+                                    className="mt-2 flex h-2.5 overflow-hidden rounded-full bg-emerald-400 dark:bg-emerald-600"
+                                  >
+                                    <div
+                                      className="h-full bg-rose-500 transition-[width]"
+                                      style={{
+                                        width: `${Math.min(100, Math.max(0, usedPercent))}%`,
+                                      }}
+                                    />
+                                  </div>
+                                  <p className="mt-2 text-xs text-slate-500">
+                                    ยอดอ้างอิง {money(total || 0)} บาท =
+                                    คงเหลือล่าสุด + ใช้ในโครงการถึงวันที่รายงาน
+                                  </p>
+                                </>
+                              )}
+                            </div>
+                          ),
+                        )}
+                      </div>
+                    ) : (
+                      <p className="mt-3 text-sm text-slate-500">
+                        ยังไม่มีประเภทเงินที่ใช้ในโครงการ
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          </details>
+          <section className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 md:grid-cols-2 xl:grid-cols-[minmax(8rem,11rem)_minmax(10rem,14rem)_minmax(10rem,1fr)_auto]">
+            <label className="relative min-w-0">
+              <span className="absolute -top-2 left-3 z-10 rounded px-1 text-xs font-medium leading-4 bg-white text-slate-500 dark:bg-slate-800 dark:text-slate-300">
+                ฝ่าย / กลุ่มงาน
+              </span>
+              <select
+                data-tour="project-filter"
+                aria-label="เลือกฝ่าย"
+                value={department}
+                onChange={(event) => setDepartment(event.target.value)}
+                className="min-w-0 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-800"
+              >
+                <option>ทั้งหมด</option>
+                {departments.map((item) => (
+                  <option key={item}>{item}</option>
+                ))}
+              </select>
+            </label>
+            <label className="relative min-w-0">
+              <span className="absolute -top-2 left-3 z-10 rounded px-1 text-xs font-medium leading-4 bg-white text-slate-500 dark:bg-slate-800 dark:text-slate-300">
+                ผู้รับผิดชอบโครงการ
+              </span>
+              <select
+                aria-label="ผู้รับผิดชอบโครงการ"
+                value={ownerFilter}
+                onChange={(event) => setOwnerFilter(event.target.value)}
+                className="min-w-0 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-800"
+              >
+                <option value="">ผู้รับผิดชอบทั้งหมด</option>
+                {[
+                  ...new Set(
+                    yearProjects
+                      .map((project) => project.owner)
+                      .filter(Boolean),
+                  ),
+                ]
+                  .sort((a, b) => a.localeCompare(b, "th"))
+                  .map((owner) => (
+                    <option key={owner} value={owner}>
+                      {owner}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <div className="relative flex min-w-0 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-slate-800">
+              <span className="absolute -top-2 left-3 z-10 rounded bg-white px-1 text-xs font-medium leading-4 text-slate-500 dark:bg-slate-800 dark:text-slate-300">
+                ค้นหาโครงการ
+              </span>
               <Search size={18} className="shrink-0 text-slate-400" />
               <input
                 aria-label="ค้นหาโครงการ"
+                ref={searchRef}
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="ค้นหาโครงการหรือผู้รับผิดชอบ"
-                className="w-full min-w-0 bg-transparent py-2.5 outline-none"
+                className="w-full min-w-0 bg-transparent py-2.5 outline-none focus-visible:!outline-none"
               />
-            </label>
+              {query && (
+                <button
+                  type="button"
+                  aria-label="ล้างคำค้นโครงการ"
+                  onClick={() => {
+                    setQuery("");
+                    searchRef.current?.focus();
+                  }}
+                  className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-500 dark:text-slate-300"
+                >
+                  <X size={18} />
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <input
+                ref={fileRef}
+                type="file"
+                accept=".xlsx,.xls"
+                className="hidden"
+                onChange={(event) => void readFile(event.target.files?.[0])}
+              />
+              <button
+                type="button"
+                title={
+                  readOnly
+                    ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน"
+                    : undefined
+                }
+                disabled={readOnly}
+                onClick={() => fileRef.current?.click()}
+                className={`${button} border border-blue-200 text-blue-700 dark:border-blue-900 dark:text-blue-300`}
+              >
+                <FileSpreadsheet size={17} />
+                นำเข้า Excel
+              </button>
+              <button
+                type="button"
+                data-tour="project-create"
+                title={
+                  readOnly
+                    ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน"
+                    : undefined
+                }
+                disabled={readOnly}
+                onClick={() => openEditor()}
+                className={`${button} bg-blue-600 text-white`}
+              >
+                <Plus size={17} />
+                เพิ่มโครงการ
+              </button>
+            </div>
           </section>
           <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
             {visible.length ? (
@@ -1413,6 +1543,10 @@ export default function ProjectWorkspacePage() {
       )}
       {draft && (
         <ProjectEditor
+          key={`${scope}:${school}`}
+          departments={projects.map((project) => project.department)}
+          owners={projects.map((project) => project.owner)}
+          optionsKey={`school-project-options:${school}`}
           draft={draft}
           categories={categories}
           onChange={setDraft}
@@ -1430,309 +1564,341 @@ export default function ProjectWorkspacePage() {
         />
       )}
       {importPreview && (
-        <div className="fixed inset-0 z-50 grid place-items-end bg-slate-950/60 sm:place-items-center sm:p-4">
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-label="ตรวจรายการก่อนนำเข้า"
-            className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-t-3xl bg-white p-5 dark:bg-slate-900 sm:rounded-3xl sm:p-7"
-          >
-            <h3 className="text-xl font-bold">ตรวจโครงการก่อนนำเข้า</h3>
-            <p className="mt-2 text-sm text-slate-500">
-              พบ {importPreview.length} โครงการ · ชื่อซ้ำในฝ่ายเดียวกันจะข้าม ·
-              เลือกแหล่งเงินจริงภายหลัง
-            </p>
-            <div className="mt-4 max-h-[50dvh] divide-y overflow-y-auto rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-700">
-              {importPreview.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex justify-between gap-3 p-3 text-sm"
+        <ModalPortal>
+          <div className="fixed inset-0 z-50 grid place-items-end bg-slate-950/60 sm:place-items-center sm:p-4">
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-label="ตรวจรายการก่อนนำเข้า"
+              className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-t-3xl bg-white p-5 dark:bg-slate-900 sm:rounded-3xl sm:p-7"
+            >
+              <h3 className="text-xl font-bold">ตรวจโครงการก่อนนำเข้า</h3>
+              <p className="mt-2 text-sm text-slate-500">
+                พบ {importPreview.length} โครงการ · ชื่อซ้ำในฝ่ายเดียวกันจะข้าม
+                · เลือกแหล่งเงินจริงภายหลัง
+              </p>
+              <div className="mt-4 max-h-[50dvh] divide-y overflow-y-auto rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-700">
+                {importPreview.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex justify-between gap-3 p-3 text-sm"
+                  >
+                    <span>
+                      {item.name}
+                      <small className="block text-slate-500">
+                        {item.department}
+                      </small>
+                    </span>
+                    <strong className="tabular-nums">
+                      {money(projectBudget(item))}
+                    </strong>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-5 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setImportPreview(null)}
+                  className={`${button} border border-slate-200`}
                 >
-                  <span>
-                    {item.name}
-                    <small className="block text-slate-500">
-                      {item.department}
-                    </small>
-                  </span>
-                  <strong className="tabular-nums">
-                    {money(projectBudget(item))}
-                  </strong>
-                </div>
-              ))}
-            </div>
-            <div className="mt-5 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setImportPreview(null)}
-                className={`${button} border border-slate-200`}
-              >
-                ยกเลิก
-              </button>
-              <button
-                type="button"
-                onClick={() => void importProjects()}
-                className={`${button} bg-blue-600 text-white disabled:opacity-40`}
-              >
-                {demo ? "นำเข้าในตัวอย่าง" : "นำเข้าโครงการ"}
-              </button>
-            </div>
-          </section>
-        </div>
+                  ยกเลิก
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void importProjects()}
+                  className={`${button} bg-blue-600 text-white disabled:opacity-40`}
+                >
+                  {demo ? "นำเข้าในตัวอย่าง" : "นำเข้าโครงการ"}
+                </button>
+              </div>
+            </section>
+          </div>
+        </ModalPortal>
       )}
       {expenseDraft && selected && (
-        <div className="fixed inset-0 z-50 grid place-items-end bg-slate-950/60 sm:place-items-center sm:p-4">
-          <section
-            data-tour="tour-active-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-label={
-              editingExpenseId ? "แก้ไขค่าใช้จ่าย" : "เพิ่มค่าใช้จ่าย"
-            }
-            className="max-h-[100dvh] w-full overflow-y-auto rounded-t-3xl bg-white p-4 dark:bg-slate-900 sm:max-h-[92dvh] sm:max-w-4xl sm:rounded-3xl sm:p-6"
-          >
-            <h3 className="text-xl font-bold">
-              {editingExpenseId
-                ? "แก้ไขค่าใช้จ่ายกิจกรรม"
-                : "เพิ่มค่าใช้จ่ายกิจกรรม"}
-            </h3>
-            <div className="mt-4 grid gap-x-5 gap-y-3 md:grid-cols-2">
-              <label className="block min-w-0 md:col-span-2">
-                กิจกรรม
-                <select
-                  value={expenseDraft.activityId}
-                  disabled={!!editingExpenseId}
-                  onChange={(event) =>
-                    setExpenseDraft({
-                      ...expenseDraft,
-                      activityId: event.target.value,
-                      allocationId:
-                        selected.activities.find(
-                          (activity) => activity.id === event.target.value,
-                        )?.allocations[0]?.id || "",
-                      category:
-                        selected.activities.find(
-                          (activity) => activity.id === event.target.value,
-                        )?.allocations[0]?.category || "",
-                    })
-                  }
-                  className={input}
-                >
-                  {selected.activities
-                    .filter((activity) => activity.allocations.length)
-                    .map((activity) => (
-                      <option key={activity.id} value={activity.id}>
-                        {activity.name}
-                      </option>
-                    ))}
-                </select>
-              </label>
-              <label className="block min-w-0">
-                วันที่
-                <ThaiDatePicker
-                  value={expenseDraft.date}
-                  onChange={(date) =>
-                    setExpenseDraft({ ...expenseDraft, date })
-                  }
-                />
-              </label>
-              <label
-                data-tour="project-expense-amount"
-                className="block min-w-0"
-              >
-                จำนวนเงิน
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  autoComplete="off"
-                  aria-label="จำนวนเงิน"
-                  value={expenseDraft.amount}
-                  onChange={(event) =>
-                    setExpenseDraft({
-                      ...expenseDraft,
-                      amount: formatMoneyInput(event.target.value),
-                    })
-                  }
-                  className={input}
-                />
-              </label>
-              <label className="block min-w-0">
-                จ่ายจากแหล่งเงิน
-                <select
-                  value={expenseDraft.allocationId}
-                  onChange={(event) => {
-                    const allocation = expenseActivity?.allocations.find(
-                      (item) => item.id === event.target.value,
-                    );
-                    setExpenseDraft({
-                      ...expenseDraft,
-                      allocationId: event.target.value,
-                      category: allocation?.category || "",
-                    });
-                  }}
-                  className={input}
-                >
-                  {expenseActivity?.allocations.map((allocation) => (
-                    <option key={allocation.id} value={allocation.id}>
-                      {allocation.category ||
-                        allocation.sourceLabel ||
-                        "ยังไม่เลือกประเภทเงิน"}{" "}
-                      · {money(allocation.budget)} บาท
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {expenseAllocation && !expenseAllocation.category && (
-                <label className="block min-w-0">
-                  ประเภทเงินในรายงาน
+        <ModalPortal>
+          <div className="fixed inset-0 z-50 grid place-items-end bg-slate-950/60 sm:place-items-center sm:p-4">
+            <section
+              data-tour="tour-active-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-label={
+                editingExpenseId ? "แก้ไขค่าใช้จ่าย" : "เพิ่มค่าใช้จ่าย"
+              }
+              className="max-h-[100dvh] w-full overflow-y-auto rounded-t-3xl bg-white p-4 dark:bg-slate-900 sm:max-h-[92dvh] sm:max-w-4xl sm:rounded-3xl sm:p-6"
+            >
+              <h3 className="text-xl font-bold">
+                {editingExpenseId
+                  ? "แก้ไขค่าใช้จ่ายกิจกรรม"
+                  : "เพิ่มค่าใช้จ่ายกิจกรรม"}
+              </h3>
+              <div className="mt-4 grid gap-x-5 gap-y-3 md:grid-cols-2">
+                <label className="block min-w-0 md:col-span-2">
+                  กิจกรรม
                   <select
-                    value={expenseDraft.category}
+                    value={expenseDraft.activityId}
+                    disabled={!!editingExpenseId}
                     onChange={(event) =>
                       setExpenseDraft({
                         ...expenseDraft,
-                        category: event.target.value,
+                        activityId: event.target.value,
+                        allocationId:
+                          selected.activities.find(
+                            (activity) => activity.id === event.target.value,
+                          )?.allocations[0]?.id || "",
+                        category:
+                          selected.activities.find(
+                            (activity) => activity.id === event.target.value,
+                          )?.allocations[0]?.category || "",
                       })
                     }
                     className={input}
                   >
-                    <option value="">เลือกประเภทเงิน</option>
-                    {categories.map((category) => (
-                      <option key={category} value={category}>
-                        {category}
+                    {selected.activities
+                      .filter((activity) => activity.allocations.length)
+                      .map((activity) => (
+                        <option key={activity.id} value={activity.id}>
+                          {activity.name}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <label className="block min-w-0">
+                  วันที่
+                  <div className="mt-1">
+                  <ThaiDatePicker
+                    fullWidth
+                    value={expenseDraft.date}
+                    onChange={(date) =>
+                      setExpenseDraft({ ...expenseDraft, date })
+                    }
+                  />
+                  </div>
+                </label>
+                <label
+                  data-tour="project-expense-amount"
+                  className="block min-w-0"
+                >
+                  จำนวนเงิน
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    aria-label="จำนวนเงิน"
+                    value={expenseDraft.amount}
+                    onChange={(event) =>
+                      setExpenseDraft({
+                        ...expenseDraft,
+                        amount: formatMoneyInput(event.target.value),
+                      })
+                    }
+                    className={input}
+                  />
+                </label>
+                <label className="block min-w-0">
+                  จ่ายจากแหล่งเงิน
+                  <select
+                    value={expenseDraft.allocationId}
+                    onChange={(event) => {
+                      const allocation = expenseActivity?.allocations.find(
+                        (item) => item.id === event.target.value,
+                      );
+                      setExpenseDraft({
+                        ...expenseDraft,
+                        allocationId: event.target.value,
+                        category: allocation?.category || "",
+                      });
+                    }}
+                    className={input}
+                  >
+                    {expenseActivity?.allocations.map((allocation) => (
+                      <option key={allocation.id} value={allocation.id}>
+                        {allocation.category ||
+                          allocation.sourceLabel ||
+                          "ยังไม่เลือกประเภทเงิน"}{" "}
+                        · {money(allocation.budget)} บาท
                       </option>
                     ))}
                   </select>
                 </label>
-              )}
-              <label className="block min-w-0">
-                จ่ายจากช่องทาง
-                <select
-                  value={expenseDraft.account}
-                  onChange={(event) =>
-                    setExpenseDraft({
-                      ...expenseDraft,
-                      account: event.target.value as ExpenseDraft["account"],
-                    })
-                  }
-                  className={input}
-                >
-                  <option value="">เลือกช่องทางที่หักยอด</option>
-                  <option value="cash">เงินสด</option>
-                  <option value="bank">เงินฝากธนาคาร</option>
-                  <option value="government">เงินฝากส่วนราชการผู้เบิก</option>
-                </select>
-              </label>
-              <label className="block min-w-0">
-                รายการค่าใช้จ่าย
-                <input
-                  value={expenseDraft.description}
-                  onChange={(event) =>
-                    setExpenseDraft({
-                      ...expenseDraft,
-                      description: event.target.value,
-                    })
-                  }
-                  className={input}
-                />
-              </label>
-              <label className="block min-w-0">
-                เลขที่เอกสาร (ถ้ามี)
-                <input
-                  value={expenseDraft.documentNo}
-                  onChange={(event) =>
-                    setExpenseDraft({
-                      ...expenseDraft,
-                      documentNo: event.target.value,
-                    })
-                  }
-                  className={input}
-                />
-              </label>
-              <div className="min-w-0 md:col-span-2">
-                <label className="block text-sm font-semibold">
-                  เอกสารแนบ (ถ้ามี)
-                  <input
-                    type="file"
-                    accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx"
-                    onChange={(event) => {
-                      void attachExpenseFile(event.target.files?.[0]);
-                      event.target.value = "";
-                    }}
-                    className={`${input} text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-blue-50 file:px-3 file:py-1.5 file:font-semibold file:text-blue-700 dark:file:bg-blue-950 dark:file:text-blue-200`}
-                  />
-                </label>
-                {expenseDraft.attachment && (
-                  <div className="mt-2 flex items-center gap-2 text-sm">
-                    <Paperclip size={16} />
-                    <span className="min-w-0 truncate">
-                      {expenseDraft.attachment.name}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() =>
+                {expenseAllocation && !expenseAllocation.category && (
+                  <label className="block min-w-0">
+                    ประเภทเงินในรายงาน
+                    <select
+                      value={expenseDraft.category}
+                      onChange={(event) =>
                         setExpenseDraft({
                           ...expenseDraft,
-                          attachment: undefined,
+                          category: event.target.value,
                         })
                       }
-                      className="shrink-0 font-semibold text-rose-600"
+                      className={input}
                     >
-                      นำออก
-                    </button>
-                  </div>
+                      <option value="">เลือกประเภทเงิน</option>
+                      {categories.map((category) => (
+                        <option key={category} value={category}>
+                          {category}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                 )}
+                <label className="block min-w-0">
+                  จ่ายจากช่องทาง
+                  <select
+                    value={expenseDraft.account}
+                    onChange={(event) =>
+                      setExpenseDraft({
+                        ...expenseDraft,
+                        account: event.target.value as ExpenseDraft["account"],
+                      })
+                    }
+                    className={input}
+                  >
+                    <option value="">เลือกช่องทางที่หักยอด</option>
+                    <option value="cash">เงินสด</option>
+                    <option value="bank">เงินฝากธนาคาร</option>
+                    <option value="government">เงินฝากส่วนราชการผู้เบิก</option>
+                  </select>
+                </label>
+                <label className="block min-w-0 md:col-span-2">
+                  งบประมาณจำแนกตามรายจ่าย
+                  <select
+                    aria-label="งบประมาณจำแนกตามรายจ่าย"
+                    value={expenseDraft.expenseType || ""}
+                    onChange={(event) =>
+                      setExpenseDraft({
+                        ...expenseDraft,
+                        expenseType:
+                          (event.target.value as ExpenseType) || undefined,
+                      })
+                    }
+                    className={input}
+                    required
+                  >
+                    <option value="" disabled>
+                      เลือกประเภทรายจ่าย
+                    </option>
+                    {expenseTypes.map((item) => (
+                      <option key={item.value} value={item.value}>
+                        {item.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block min-w-0">
+                  รายการค่าใช้จ่าย
+                  <input
+                    value={expenseDraft.description}
+                    onChange={(event) =>
+                      setExpenseDraft({
+                        ...expenseDraft,
+                        description: event.target.value,
+                      })
+                    }
+                    className={input}
+                  />
+                </label>
+                <label className="block min-w-0">
+                  เลขที่เอกสาร (ถ้ามี)
+                  <input
+                    value={expenseDraft.documentNo}
+                    onChange={(event) =>
+                      setExpenseDraft({
+                        ...expenseDraft,
+                        documentNo: event.target.value,
+                      })
+                    }
+                    className={input}
+                  />
+                </label>
+                <div className="min-w-0 md:col-span-2">
+                  <label className="block text-sm font-semibold">
+                    เอกสารแนบ (ถ้ามี)
+                    <input
+                      type="file"
+                      accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx"
+                      onChange={(event) => {
+                        void attachExpenseFile(event.target.files?.[0]);
+                        event.target.value = "";
+                      }}
+                      className={`${input} text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-blue-50 file:px-3 file:py-1.5 file:font-semibold file:text-blue-700 dark:file:bg-blue-950 dark:file:text-blue-200`}
+                    />
+                  </label>
+                  {expenseDraft.attachment && (
+                    <div className="mt-2 flex items-center gap-2 text-sm">
+                      <Paperclip size={16} />
+                      <span className="min-w-0 truncate">
+                        {expenseDraft.attachment.name}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpenseDraft({
+                            ...expenseDraft,
+                            attachment: undefined,
+                          })
+                        }
+                        className="shrink-0 font-semibold text-rose-600"
+                      >
+                        นำออก
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
-            <div className="mt-4 rounded-xl bg-blue-50 p-3 text-sm text-blue-900 dark:bg-blue-950 dark:text-blue-200 sm:p-4">
-              <p className="text-xs">
-                ยอดก่อนรายการนี้:{" "}
-                {currentReportBalance === undefined
-                  ? "ไม่มีข้อมูล"
-                  : `${money(currentReportBalance)} บาท`}
-              </p>
-              <p className="mt-2 border-t border-blue-200 pt-2 dark:border-blue-800">
-                ยอดคงเหลือในรายงานหลังหัก (ประมาณการ):{" "}
-                <strong
-                  className={`tabular-nums text-lg ${projectedBalance !== undefined && projectedBalance < 0 ? "text-rose-600 dark:text-rose-400" : "text-blue-700 dark:text-blue-200"}`}
-                >
-                  {projectedBalance === undefined
+              <div className="mt-4 rounded-xl bg-blue-50 p-3 text-sm text-blue-900 dark:bg-blue-950 dark:text-blue-200 sm:p-4">
+                <p className="text-xs">
+                  ยอดก่อนรายการนี้:{" "}
+                  {currentReportBalance === undefined
                     ? "ไม่มีข้อมูล"
-                    : `${money(projectedBalance)} บาท`}
-                </strong>
-              </p>
-            </div>
-            <div className="mt-5 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setExpenseDraft(null);
-                  setEditingExpenseId(null);
-                  setError("");
-                }}
-                className={`${button} border border-slate-200`}
-              >
-                ยกเลิก
-              </button>
-              <button
-                type="button"
-                onClick={() => void saveExpense()}
-                disabled={
-                  saving || (tourActive && selected.id === "tour-project")
-                }
-                className={`${button} bg-blue-600 text-white disabled:opacity-40`}
-              >
-                {tourActive && selected.id === "tour-project"
-                  ? "ตัวอย่าง ไม่บันทึก"
-                  : saving
-                    ? "กำลังบันทึก..."
-                    : editingExpenseId
-                      ? "บันทึกการแก้ไข"
-                      : demo
-                        ? "เพิ่มในตัวอย่าง"
-                        : "บันทึกค่าใช้จ่าย"}
-              </button>
-            </div>
-          </section>
-        </div>
+                    : `${money(currentReportBalance)} บาท`}
+                </p>
+                <p className="mt-2 border-t border-blue-200 pt-2 dark:border-blue-800">
+                  ยอดคงเหลือในรายงานหลังหัก (ประมาณการ):{" "}
+                  <strong
+                    className={`tabular-nums text-lg ${projectedBalance !== undefined && projectedBalance < 0 ? "text-rose-600 dark:text-rose-400" : "text-blue-700 dark:text-blue-200"}`}
+                  >
+                    {projectedBalance === undefined
+                      ? "ไม่มีข้อมูล"
+                      : `${money(projectedBalance)} บาท`}
+                  </strong>
+                </p>
+              </div>
+              <div className="mt-5 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setExpenseDraft(null);
+                    setEditingExpenseId(null);
+                    setError("");
+                  }}
+                  className={`${button} border border-slate-200`}
+                >
+                  ยกเลิก
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void saveExpense()}
+                  disabled={
+                    saving || (tourActive && selected.id === "tour-project")
+                  }
+                  className={`${button} bg-blue-600 text-white disabled:opacity-40`}
+                >
+                  {tourActive && selected.id === "tour-project"
+                    ? "ตัวอย่าง ไม่บันทึก"
+                    : saving
+                      ? "กำลังบันทึก..."
+                      : editingExpenseId
+                        ? "บันทึกการแก้ไข"
+                        : demo
+                          ? "เพิ่มในตัวอย่าง"
+                          : "บันทึกค่าใช้จ่าย"}
+                </button>
+              </div>
+            </section>
+          </div>
+        </ModalPortal>
       )}
     </div>
   );

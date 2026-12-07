@@ -1,3 +1,4 @@
+import {ListSkeleton} from "../../../shared/components/LoadingSkeleton";
 import { useLocation } from "react-router-dom";
 import { useFeedbackState } from "../../../shared/funtion/useFeedbackState";
 import {
@@ -5,6 +6,7 @@ import {
   type UserProfile,
 } from "../../../config/services/users.service";
 import SchoolInvitationShare from "./SchoolInvitationShare";
+import SchoolInvitationExample from "./SchoolInvitationExample";
 import { useEffect, useId, useRef, useState } from "react";
 import type { User } from "firebase/auth";
 import {
@@ -25,6 +27,13 @@ export default function SchoolTeamPanel({
   onProfileSaved?: (profile: UserProfile) => void;
 }) {
   const [team, setTeam] = useState<SchoolTeam | null>(null);
+  const [showShareExample,setShowShareExample]=useState(false);
+  useEffect(()=>{
+    const step=(event:Event)=>{const detail=(event as CustomEvent).detail;setShowShareExample(detail?.path==="/finance/school-team"&&detail?.target==="school-team-share");};
+    const active=(event:Event)=>{if(!(event as CustomEvent).detail?.active)setShowShareExample(false);};
+    window.addEventListener("thaiteacher:tour-step",step);window.addEventListener("thaiteacher:tour-active",active);
+    return()=>{window.removeEventListener("thaiteacher:tour-step",step);window.removeEventListener("thaiteacher:tour-active",active);};
+  },[]);
   const { hash } = useLocation();
   let referencedMember = "";
   try {
@@ -118,13 +127,16 @@ export default function SchoolTeamPanel({
     "min-h-11 rounded-xl bg-blue-600 px-4 py-2 font-semibold text-white disabled:cursor-not-allowed disabled:bg-slate-300 dark:disabled:bg-slate-700";
   return (
     <section className="space-y-5 rounded-2xl border border-blue-100 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 sm:p-7">
-      <div>
+      <div data-tour="school-team-overview" className="flex flex-wrap items-start justify-between gap-3">
+        <div>
         <h2 className="text-xl font-bold">สมาชิกโรงเรียน</h2>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
           บัญชีหลัก 1 บัญชี และสมาชิกสูงสุด 9 บัญชี ใช้ข้อมูลโรงเรียนร่วมกัน
         </p>
+        </div>
+        <button type="button" className="rounded-xl border border-blue-200 px-3 py-2 text-sm font-semibold text-blue-700 dark:border-blue-800 dark:text-blue-300" onClick={()=>window.dispatchEvent(new CustomEvent("thaiteacher:start-tour",{detail:{path:"/finance/school-team",step:1}}))}>แนะนำการใช้งาน</button>
       </div>
-      {loading && <p role="status">กำลังโหลดสมาชิก…</p>}
+      {loading && <ListSkeleton label="กำลังโหลดสมาชิก…"/>}
       {error && (
         <p
           role="alert"
@@ -172,7 +184,7 @@ export default function SchoolTeamPanel({
             </div>
           )} */}
           
-          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+          <ul data-tour="school-team-members" className="divide-y divide-slate-100 dark:divide-slate-800">
             {team.members.map((member) => (
               <li
                 key={member.uid}
@@ -367,7 +379,7 @@ export default function SchoolTeamPanel({
                   });
                 }}
               >
-                <div className="space-y-3">
+                <div data-tour="school-team-invite" className="space-y-3">
                   <label htmlFor={emailInputId} className="block font-semibold">
                     เชิญสมาชิกด้วยอีเมล Google
                   </label>
@@ -405,11 +417,14 @@ export default function SchoolTeamPanel({
                     </button>
                   </div>
                 </div>
+                <div data-tour="school-team-share">
                 <p className="text-sm text-slate-500 dark:text-slate-400">
                   ส่งลิงก์หรือ QR ให้เจ้าของอีเมลนี้โดยตรง
                   คำเชิญใช้ได้ครั้งเดียวภายใน 1 ชั่วโมง
                   และต้องเข้าสู่ระบบด้วยอีเมลที่เชิญ ระบบไม่ได้ส่งอีเมลอัตโนมัติ
                 </p>
+                {showShareExample&&<SchoolInvitationExample/>}
+                </div>
               </form>
               {created && (
                 <SchoolInvitationShare key={created.token} {...created} />

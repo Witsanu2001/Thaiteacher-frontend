@@ -5,7 +5,7 @@ import type { BalanceRow, BudgetActivity } from "../../shared/funtion/types";
 export type BudgetChange = { rowIndex: number; before: BalanceRow | null; after: BalanceRow | null };
 export type BudgetHistoryEvent = { id: string; activity: BudgetActivity; changes: BudgetChange[] };
 export type BudgetHistoryPage = { events: BudgetHistoryEvent[]; next?: string };
-export async function loadBudgetHistory(user: User, date: string, row: number, cursor?: string, viewAsUid?: string): Promise<BudgetHistoryPage> {
+export async function loadBudgetHistory(user: User, date: string, row: number | "all", cursor?: string, viewAsUid?: string): Promise<BudgetHistoryPage> {
   const params = new URLSearchParams({ historyDate: date, row: String(row) });
   if (cursor) params.set("cursor", cursor);
   if (viewAsUid) params.set("viewAsUid", viewAsUid);

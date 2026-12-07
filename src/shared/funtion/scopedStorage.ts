@@ -17,6 +17,8 @@ function effectiveScope() {
   return { uid: viewingUserId || currentUserId, version: viewingUserId ? viewingDataVersion : currentDataVersion };
 }
 
+export function activeStorageUser() { return effectiveScope().uid; }
+
 export function activeDataVersion() { return effectiveScope().version; }
 
 function prefix(uid: string, version: number) {
@@ -102,6 +104,7 @@ export function clearStorageForUser(userId: string) {
 }
 
 export const scopedStorage = {
+  setLocalItem(key:string,value:string){localStorage.setItem(scopedKey(key),value);},
   getItem(key: string) {
     const saved = localStorage.getItem(scopedKey(key));
     if (saved !== null) return saved;

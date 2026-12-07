@@ -1,0 +1,24 @@
+import {configureReportExportSync} from "../../src/shared/funtion/reportExportArchive";
+import {createExportHistory} from "../../src/config/services/export-history.service";
+import {setStorageUser} from "../../src/shared/funtion/scopedStorage";
+import {useState} from "react";
+import {createRoot} from "react-dom/client";
+import type {User} from "firebase/auth";
+import ExportArchivePage from "../../src/modules/exports/ExportArchivePage";
+import CashbookDocumentActions from "../../src/modules/income-expense/documents/CashbookDocumentActions";
+import {FinanceReadOnlyContext} from "../../src/shared/FinanceAccess";
+import {buildAiDocument} from "../../src/modules/gimini-ai/const/buildAiDocument";
+import {fillCashbookTemplate,validateCashbookTemplate} from "../../src/modules/income-expense/documents/cashbookTemplate";
+import JSZip from "jszip";
+import {restoreCashbookTemplate} from "../../src/modules/income-expense/documents/restoreCashbookTemplate";
+import {normalizeCashbookDocument} from "../../src/modules/income-expense/documents/normalizeCashbookDocument";
+import {toastStore} from "../../src/shared/funtion/toastStore";
+import type {CashbookEntry} from "../../src/shared/funtion/types";
+import "../../src/shared/index.css";
+const entries:CashbookEntry[]=[{id:"one",date:"2026-12-01",kind:"income",category:"เงินรายได้สถานศึกษา",account:"cash",documentNo:"INC-01",description:"รับค่ากิจกรรม",amount:100,party:"โรงเรียน",note:"ทดสอบ"},{id:"two",date:"2026-12-02",kind:"expense",category:"เงินอุดหนุนค่าใช้จ่ายรายหัว",account:"bank",documentNo:"EXP-02",description:"ซื้อกระดาษ",amount:30,party:"ร้านค้า",note:""}];
+Object.assign(window,{templateTest:{restoreCashbookTemplate,normalizeCashbookDocument,toastStore,buildAiDocument,fillCashbookTemplate,validateCashbookTemplate,JSZip,entries}});
+const user={uid:"cashbook-documents-fixture",getIdToken:async()=>"fixture-token"} as User;
+setStorageUser(user.uid);
+configureReportExportSync(record=>createExportHistory(user,record));
+function Fixture(){const[revision,setRevision]=useState(0);return <FinanceReadOnlyContext.Provider value={location.search.includes("readonly")}>{location.search.includes("archive")?<ExportArchivePage school="โรงเรียนทดสอบ" reports={[]} user={user} demo={false}/>:<div className="flex flex-wrap gap-2 p-4"><button type="button" onClick={()=>setRevision(value=>value+1)}>จำลองข้อมูลเบื้องหลัง {revision}</button><CashbookDocumentActions user={user} school="โรงเรียนทดสอบ" fiscalYear={2570} entries={entries.map(entry=>({...entry}))} period="ทุกรายการในปีงบประมาณ 2570" aiAllowed/></div>}</FinanceReadOnlyContext.Provider>;}
+createRoot(document.getElementById("root")!).render(<Fixture/>);

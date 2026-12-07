@@ -1,3 +1,7 @@
+import {ListSkeleton} from "../../../shared/components/LoadingSkeleton";
+import {LoadingSkeleton} from "../../../shared/components/LoadingSkeleton";
+import {LoadingSkeleton as Loader2} from "../../../shared/components/LoadingSkeleton";
+import ModalPortal from "../../../shared/components/ModalPortal";
 import { useFeedbackState } from "../../../shared/funtion/useFeedbackState";
 import type { UserProfile } from "../../../config/services/users.service";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -9,7 +13,7 @@ import {
   CheckCircle2,
   CreditCard,
   Eye,
-  Loader2,
+  
   RefreshCw,
   Search,
   X,
@@ -231,7 +235,7 @@ export default function AdminPaymentsPanel({
             <p className="mt-1 text-sm text-slate-500">
               รอตรวจสอบ{" "}
               {items.filter((item) => item.status === "pending").length} รายการ
-              · ต่ออายุ 1 เดือน ตามราคาที่ล็อกในรายการ
+              · ต่ออายุตามแพ็กเกจและราคาที่ล็อกในรายการ
             </p>
           </div>
         </div>
@@ -242,7 +246,7 @@ export default function AdminPaymentsPanel({
           onClick={() => void refresh()}
           className="rounded-xl border border-slate-200 p-2.5 dark:border-slate-700"
         >
-          <RefreshCw size={18} className={loading ? "animate-spin" : ""} />
+          {loading ? <LoadingSkeleton size={18}/> : <RefreshCw size={18}/>}
         </button>
       </div>
       <div className="flex flex-col gap-3 p-4 sm:flex-row sm:p-5">
@@ -281,13 +285,7 @@ export default function AdminPaymentsPanel({
           {error}
         </p>
       ) : loading ? (
-        <div
-          role="status"
-          aria-label="กำลังโหลดการชำระเงิน"
-          className="grid min-h-32 place-items-center"
-        >
-          <Loader2 className="animate-spin text-blue-600" />
-        </div>
+        <ListSkeleton label="กำลังโหลดการชำระเงิน"/>
       ) : rows.length ? (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[650px] text-left text-sm">
@@ -324,6 +322,7 @@ export default function AdminPaymentsPanel({
                   </td>
                   <td className="whitespace-nowrap px-5 py-4 font-semibold tabular-nums">
                     {money(item.amount)} บาท
+                    {item.packageId==="annual_ai"&&<span className="mt-1 block text-xs text-violet-600">รายปี + AI · 12 เดือน</span>}
                   </td>
                   <td className="px-5 py-4">
                     <span
@@ -354,7 +353,7 @@ export default function AdminPaymentsPanel({
       )}
       {selected &&
         createPortal(
-          <div
+          <ModalPortal><div
             className={`${localStorage.getItem("thaiteacher-theme") === "dark" ? "dark " : ""}fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/65 p-3 sm:p-6`}
           >
             <section
@@ -379,7 +378,7 @@ export default function AdminPaymentsPanel({
               <div className="grid min-h-0 gap-5 overflow-y-auto p-4 sm:p-6 md:grid-cols-[minmax(0,1fr)_300px]">
                 <div className="grid min-h-64 place-items-center overflow-hidden rounded-xl bg-slate-100 dark:bg-slate-800">
                   {slipLoading ? (
-                    <Loader2 className="animate-spin text-blue-600" />
+                    <Loader2 className="animate-pulse text-blue-600" />
                   ) : slipError ? (
                     <p role="alert" className="p-5 text-sm text-rose-600">
                       {slipError}
@@ -469,7 +468,7 @@ export default function AdminPaymentsPanel({
                         <button type="button" disabled={analyzing || busy || slipLoading || !slip}
                           onClick={() => void analyze()}
                           className="flex w-full items-center justify-center gap-2 rounded-lg border border-blue-200 px-3 py-2 font-semibold text-blue-600 disabled:opacity-40 dark:border-blue-900 dark:text-blue-300">
-                          {analyzing && <Loader2 size={16} className="animate-spin" />}
+                          {analyzing && <Loader2 size={16} className="animate-pulse" />}
                           {analyzing ? "กำลังอ่านสลิป…" : "ให้ Gemini อ่านสลิป"}
                         </button>
                       </>
@@ -479,7 +478,7 @@ export default function AdminPaymentsPanel({
                   {selected.status === "pending" && (
                     <>
                       <p className="text-sm leading-6 text-slate-500">
-                        ตรวจยอด {selected.amount.toLocaleString("th-TH", {minimumFractionDigits:2})} บาทและการรับเงินจริงก่อนอนุมัติ ระบบต่ออายุ 1
+                        ตรวจยอด {selected.amount.toLocaleString("th-TH", {minimumFractionDigits:2})} บาทและการรับเงินจริงก่อนอนุมัติ ระบบต่ออายุ {selected.durationMonths||1}
                         เดือนจากวันหมดอายุเดิม หรือวันอนุมัติหากหมดสิทธิ์แล้ว
                       </p>
                       {!decision ? (
@@ -493,7 +492,7 @@ export default function AdminPaymentsPanel({
                             className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 font-semibold text-white"
                           >
                             <CheckCircle2 size={18} />
-                            อนุมัติ 1 เดือน
+                            อนุมัติ {selected.durationMonths||1} เดือน{selected.packageId==="annual_ai"?" + AI":""}
                           </button>
                           <button
                             type="button"
@@ -508,7 +507,7 @@ export default function AdminPaymentsPanel({
                         <div className="space-y-3 rounded-xl border border-blue-200 p-4 dark:border-blue-900">
                           <p className="font-semibold">
                             {decision === "approved"
-                              ? "ยืนยันอนุมัติและต่ออายุ 1 เดือน?"
+                              ? `ยืนยันอนุมัติและต่ออายุ ${selected.durationMonths||1} เดือน${selected.packageId==="annual_ai"?" พร้อม AI":""}?`
                               : "ระบุเหตุผลที่ไม่อนุมัติ"}
                           </p>
                           <label className="grid gap-1.5 text-sm">
@@ -537,7 +536,7 @@ export default function AdminPaymentsPanel({
                               className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg bg-blue-600 px-3 py-2 font-semibold text-white"
                             >
                               {busy ? (
-                                <Loader2 size={16} className="animate-spin" />
+                                <Loader2 size={16} className="animate-pulse" />
                               ) : (
                                 <Check size={16} />
                               )}
@@ -567,7 +566,7 @@ export default function AdminPaymentsPanel({
                 </div>
               </div>
             </section>
-          </div>,
+          </div></ModalPortal>,
           document.body,
         )}
     </section>
