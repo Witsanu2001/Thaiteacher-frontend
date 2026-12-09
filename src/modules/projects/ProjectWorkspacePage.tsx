@@ -4,18 +4,19 @@ import {
   expenseTypeLabel,
   type ExpenseType,
 } from "../../shared/const/expenseTypes";
-import PageSkeleton from "../../shared/components/LoadingSkeleton";
+import PageSkeleton,{DocumentSkeleton} from "../../shared/components/LoadingSkeleton";
 import ModalPortal from "../../shared/components/ModalPortal";
 import TransactionAuthorLine from "../../shared/components/TransactionAuthorLine";
 import { useSearchParams } from "react-router-dom";
 import { useFeedbackState } from "../../shared/funtion/useFeedbackState";
 import { useFinanceReadOnly } from "../../shared/FinanceAccess";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy,Suspense,useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import {
   ArrowLeft,
   ChevronDown,
   FileSpreadsheet,
+  FileText,
   Paperclip,
   Pencil,
   Plus,
@@ -63,6 +64,7 @@ import {
   type ProjectExpense,
 } from "../../config/services/projects.service";
 
+const ProjectReportDialog=lazy(()=>import("./components/ProjectReportDialog"));
 const money = (value: number) =>
   new Intl.NumberFormat("th-TH", {
     minimumFractionDigits: 2,
@@ -154,6 +156,7 @@ export default function ProjectWorkspacePage() {
     (!sourceEntry || entry.id === sourceEntry);
   const {
     school,
+    schoolKey,
     fiscalYear,
     yearReports,
     user,
@@ -165,6 +168,7 @@ export default function ProjectWorkspacePage() {
   const [projects, setProjects] = useState<SchoolProject[]>([]);
   const [expenses, setExpenses] = useState<PreviewExpense[]>([]);
   const [selectedId, setSelectedId] = useState("");
+  const [reportOpen,setReportOpen]=useState(false);
   const [draft, setDraft] = useState<SchoolProject | null>(null);
   const [expenseDraft, setExpenseDraft] = useState<ExpenseDraft | null>(null);
   const [editingExpenseId, setEditingExpenseId] = useState<string | null>(null);
@@ -963,7 +967,8 @@ export default function ProjectWorkspacePage() {
                   ผู้รับผิดชอบ: {selected.owner || "ยังไม่ระบุ"}
                 </p>
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={()=>setReportOpen(true)} className={`${button} border border-blue-200 text-blue-700 dark:border-blue-900 dark:text-blue-300`}><FileText size={16}/>รายงานโครงการ</button>
                 <button
                   type="button"
                   title={
@@ -1563,6 +1568,11 @@ export default function ProjectWorkspacePage() {
           }
         />
       )}
+      {reportOpen&&selected&&<Suspense fallback={<DocumentSkeleton label="กำลังเปิดรายงานโครงการ…"/>}><ProjectReportDialog key={selected.id} project={selected} school={school} choiceProjects={projects} provinceStorageKey={`school-project-report-province:${schoolKey}`} defaultProvince={projects.find(item=>item.report?.province?.trim())?.report?.province} expenses={expenseFor(selected.id)} readOnly={readOnly} onClose={()=>setReportOpen(false)} onSave={async details=>{
+        if(readOnly)throw new Error("แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อบันทึก");
+        const saved=await persistProject({...selected,report:details},expenseFor(selected.id));
+        setProjects(current=>current.map(item=>item.id===saved.id?saved:item));
+      }}/></Suspense>}
       {importPreview && (
         <ModalPortal>
           <div className="fixed inset-0 z-50 grid place-items-end bg-slate-950/60 sm:place-items-center sm:p-4">

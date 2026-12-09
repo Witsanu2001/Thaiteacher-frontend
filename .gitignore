@@ -27,3 +27,6 @@ gha-creds-*.json
 /tmp/pdfs/
 /tmp/ai-word-check/
 /tmp/income-expense-check/
+/artifacts/project-report/*.png
+/artifacts/project-report/*.docx
+/artifacts/project-report/*.pdf

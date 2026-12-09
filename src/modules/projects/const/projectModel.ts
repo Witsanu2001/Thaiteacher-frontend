@@ -1,6 +1,7 @@
 export type ProjectAllocation = { id: string; category: string; budget: number; sourceLabel?: string };
 export type ProjectActivity = { id: string; name: string; allocations: ProjectAllocation[] };
 export type SchoolProject = {
+  report?: import("./projectReport").ProjectReportDetails;
   id: string;
   fiscalYear: number;
   name: string;
