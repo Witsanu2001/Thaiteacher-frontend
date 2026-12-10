@@ -16,6 +16,7 @@ async function moduleAt(path){
  js=js.replace('import axios from "axios";','const axios = globalThis.__historyAxios;')
  .replace(/import \{ activeDataVersion \} from [^;]+;/,'const activeDataVersion = () => 3;')
  .replace(/import \{ projectRemark \} from [^;]+;/,'const projectRemark = value => value;')
+ .replace(/import \{ projectNameError, ProjectInputError \} from [^;]+;/,'const projectNameError = () => ""; class ProjectInputError extends Error {}')
  .replaceAll('import.meta.env.VITE_API_URL','""');
  return import("data:text/javascript;base64,"+Buffer.from(js).toString("base64"));
 }
