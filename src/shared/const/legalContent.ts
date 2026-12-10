@@ -1,3 +1,4 @@
+import {legacyLegalContent} from "./legacyLegalContent";
 export const legalVersion = "2026-12-10-v1";
 
 export const termsIntroduction = "ThaiTeacher เป็นเครื่องมือช่วยจัดทำข้อมูลการเงินและเอกสารของโรงเรียน ผู้ใช้ควรอ่านและตรวจสอบข้อมูลก่อนบันทึก ส่งออก หรือใช้อ้างอิงอย่างเป็นทางการ";
@@ -25,3 +26,9 @@ export const privacySections = [
   { title: "การเข้าถึงและการติดต่อ", body: "ผู้ใช้ควรใช้หน้า ติดต่อเรา หากต้องการสอบถาม ขอแก้ไข หรือขอลบข้อมูล ผู้ดูแลระบบสามารถจัดการข้อมูลตามสิทธิ์และขั้นตอนของบริการ" },
   { title: "หลักฐานการยอมรับ", body: "ระบบเก็บเวอร์ชันข้อความที่ยอมรับและเวลาการยอมรับไว้แยกจากข้อมูลการใช้งานทั่วไป แม้มีการเคลียร์ข้อมูลบัญชี หลักฐานนี้อาจยังคงอยู่เท่าที่จำเป็นต่อการตรวจสอบข้อพิพาทหรือหน้าที่ตามกฎหมาย" },
 ];
+
+export function legalDocumentsForVersion(version:string){
+ if(version===legalVersion)return {version,termsIntroduction,termsSections,privacySections};
+ if(version===legacyLegalContent.version)return legacyLegalContent;
+ return null;
+}

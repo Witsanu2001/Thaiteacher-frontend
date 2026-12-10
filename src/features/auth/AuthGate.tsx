@@ -42,7 +42,7 @@ import {
   updateProfile,
   type UserProfile,
 } from "../../config/services/users.service";
-import { legalVersion, privacySections, termsIntroduction, termsSections } from "../../shared/const/legalContent";
+import { legalDocumentsForVersion } from "../../shared/const/legalContent";
 import DemoApp from "./DemoApp";
 import PaymentPage from "../../modules/payments/PaymentPage";
 
@@ -173,6 +173,9 @@ export default function AuthGate({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useFeedbackState("error");
   const [missingAdminClaim, setMissingAdminClaim] = useState(false);
+  const [requiredLegalVersion,setRequiredLegalVersion]=useState("");
+  const legalDocument=legalDocumentsForVersion(requiredLegalVersion);
+  const termsSections=legalDocument?.termsSections||[],privacySections=legalDocument?.privacySections||[],termsIntroduction=legalDocument?.termsIntroduction||"";
   const [legalAccepted, setLegalAccepted] = useState<boolean | null>(null);
   const [legalError, setLegalError] = useFeedbackState("error");
   const [acceptTermsChecked, setAcceptTermsChecked] = useState(false);
@@ -350,7 +353,7 @@ export default function AuthGate({
     if (!user || !profile || legalAccepted !== null || profile.role === "supperAdmin" || profile.status === "clearing" || profile.status === "cleared" || !hasRegistration(profile)) return;
     let active = true;
     void getLegalAcceptance(user)
-      .then(result => { if (active) { setLegalAccepted(result.accepted); setLegalError(""); } })
+      .then(result => { if (active) { if(!legalDocumentsForVersion(result.version))throw new Error("unsupported_legal_version");setRequiredLegalVersion(result.version);setLegalAccepted(result.accepted); setLegalError(""); } })
       .catch(() => { if (active) setLegalError("ตรวจสอบการยอมรับข้อตกลงไม่สำเร็จ กรุณาลองใหม่"); });
     return () => { active = false; };
   }, [user, profile, legalAccepted, setLegalError]);
@@ -360,7 +363,8 @@ export default function AuthGate({
     setBusy(true);
     setLegalError("");
     try {
-      await acceptLegal(user, legalVersion);
+      if(!legalDocument)throw new Error("unsupported_legal_version");
+      await acceptLegal(user, requiredLegalVersion);
       setLegalAccepted(true);
     } catch {
       setLegalError("บันทึกการยอมรับไม่สำเร็จ กรุณาลองอีกครั้ง");
@@ -370,7 +374,7 @@ export default function AuthGate({
     if (!user) return;
     setLegalError("");
     void getLegalAcceptance(user)
-      .then(result => setLegalAccepted(result.accepted))
+      .then(result => {if(!legalDocumentsForVersion(result.version))throw new Error("unsupported_legal_version");setRequiredLegalVersion(result.version);setLegalAccepted(result.accepted);})
       .catch(() => setLegalError("ตรวจสอบการยอมรับข้อตกลงไม่สำเร็จ กรุณาลองใหม่"));
   };
 
