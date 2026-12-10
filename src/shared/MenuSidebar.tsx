@@ -1,5 +1,7 @@
 import ModalPortal from "./components/ModalPortal";
 import BrandLogo from "./components/BrandLogo";
+import CompactLogo from "../assets/logo_thaiteacher_new.png";
+import UserManualUrl from "../assets/ThaiTeacher_Manual.pdf?url";
 import { APP_VERSION } from "../config/appVersion";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -146,29 +148,30 @@ function Menu({
         <button
           aria-label="ปิดเมนู"
           onClick={onClose}
-          className="fixed inset-0 z-30 bg-slate-950/50 backdrop-blur-[2px] lg:hidden print:hidden"
+          className="fixed inset-0 z-30 bg-slate-950/50 backdrop-blur-[2px] md:hidden print:hidden"
         />
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-40 print:hidden flex w-64 flex-col border-r border-blue-100 bg-gradient-to-b from-white via-white to-blue-50 px-4 py-5 shadow-xl shadow-slate-900/5 transition-transform duration-300 dark:border-slate-800 dark:from-slate-900 dark:via-slate-900 dark:to-slate-950 lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 print:hidden flex w-64 md:w-20 min-[87.5rem]:w-64 flex-col border-r border-blue-100 bg-gradient-to-b from-white via-white to-blue-50 px-4 md:px-3 min-[87.5rem]:px-4 py-5 shadow-xl shadow-slate-900/5 transition-transform duration-300 dark:border-slate-800 dark:from-slate-900 dark:via-slate-900 dark:to-slate-950 md:translate-x-0 ${
           mobileOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
         {/* Logo */}
         <div className="flex shrink-0 items-start gap-2 border-b border-slate-100 pb-2 dark:border-slate-800">
           <div className="min-w-0 flex-1">
-            <BrandLogo className="h-auto w-full object-contain" />
+            <div className="md:hidden min-[87.5rem]:block"><BrandLogo className="h-auto w-full object-contain" /></div>
+            <img src={CompactLogo} alt="ThaiTeacher" className="hidden h-14 w-full object-contain md:block min-[87.5rem]:hidden" />
             <p
               aria-label={`เวอร์ชัน ${APP_VERSION}`}
-              className="mt-1.5 text-right text-[11px] font-medium leading-4 tracking-wide text-slate-500 dark:text-slate-400"
+              className="md:hidden min-[87.5rem]:block mt-1.5 text-right text-[11px] font-medium leading-4 tracking-wide text-slate-500 dark:text-slate-400"
             >
               v{APP_VERSION}
             </p>
           </div>
 
           <button
-            className="shrink-0 text-slate-400 dark:text-slate-500 lg:hidden"
+            className="shrink-0 text-slate-400 dark:text-slate-500 md:hidden"
             onClick={onClose}
             aria-label="ปิดเมนู"
           >
@@ -179,7 +182,7 @@ function Menu({
         {/* Navigation */}
         <nav className="min-h-0 w-full flex-1 space-y-1 overflow-x-hidden overflow-y-auto">
           {isSupperAdmin && viewingUserName && (
-            <p className="px-3 pt-3 text-[11px] font-semibold text-blue-600 dark:text-blue-300">
+            <p className="md:hidden min-[87.5rem]:block px-3 pt-3 text-[11px] font-semibold text-blue-600 dark:text-blue-300">
               กำลังดู{viewingUserName}
             </p>
           )}
@@ -204,8 +207,10 @@ function Menu({
                     label === "ภาพรวมงบประมาณ" ? "sidebar-overview" : undefined
                   }
                   onClick={() => nav(label)}
+                  aria-label={label === "ผู้ใช้งาน" ? "จัดการผู้ใช้งาน" : label}
+                  title={label === "ผู้ใช้งาน" ? "จัดการผู้ใช้งาน" : label}
                   aria-current={active === label ? "page" : undefined}
-                  className={`group flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-[13px] motion-safe:transition-all motion-safe:duration-200 ${
+                  className={`group flex min-h-11 w-full items-center md:justify-center min-[87.5rem]:justify-start gap-3 rounded-xl px-3 text-left text-[13px] motion-safe:transition-all motion-safe:duration-200 ${
                     active === label
                       ? "bg-gradient-to-r from-blue-600 to-sky-600 font-semibold text-white shadow-md shadow-blue-200/70 dark:shadow-blue-950/30"
                       : "text-slate-600 hover:bg-blue-50 hover:text-blue-800 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
@@ -218,7 +223,7 @@ function Menu({
                       className="motion-safe:transition-transform motion-safe:group-hover:scale-110"
                     />
                   </span>
-                  <span>
+                  <span className="md:hidden min-[87.5rem]:inline">
                     {label === "ผู้ใช้งาน" ? "จัดการผู้ใช้งาน" : label}
                   </span>
                 </button>
@@ -233,11 +238,12 @@ function Menu({
             <div
               id="sidebar-settings-list"
               aria-label="การตั้งค่าบัญชี"
-              className="absolute bottom-full left-0 right-0 z-50 mb-2 max-h-[min(24rem,65dvh)] overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900"
+              className="absolute bottom-full left-0 right-0 md:right-auto md:w-72 min-[87.5rem]:right-0 min-[87.5rem]:w-auto z-50 mb-2 max-h-[min(24rem,65dvh)] overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900"
             >
               <p className="px-3 pb-2 text-xs font-semibold text-slate-400 dark:text-slate-500">
                 บัญชีและการตั้งค่า
               </p>
+              <p className="px-3 pb-2 text-sm font-semibold text-slate-700 dark:text-slate-200">{displayName}</p>
               {!isDemo && (
                 <button
                   type="button"
@@ -296,6 +302,7 @@ function Menu({
                       />
                     )}
                   </button>
+                  <a href={UserManualUrl} target="_blank" rel="noopener noreferrer" onClick={()=>{setSettingsListOpen(false);onClose();}} className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-[13px] text-slate-600 hover:bg-blue-50 dark:text-slate-300 dark:hover:bg-slate-800"><FileText size={17}/>คู่มือการใช้งาน (PDF)</a>
                   {showTour && (
                     <button
                       type="button"
@@ -350,7 +357,18 @@ function Menu({
               )}
             </div>
           )}
-          <div className="flex items-center gap-1 rounded-2xl border border-slate-100 bg-white p-1.5 shadow-sm dark:border-slate-800 dark:bg-slate-800">
+          <button
+            type="button"
+            onClick={() => setSettingsListOpen((open) => !open)}
+            aria-label={`บัญชี ${displayName}`}
+            title={displayName}
+            aria-controls="sidebar-settings-list"
+            aria-expanded={settingsListOpen}
+            className="mx-auto hidden size-11 place-items-center rounded-full bg-orange-100 text-sm font-semibold text-orange-800 ring-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 md:grid min-[87.5rem]:hidden"
+          >
+            {displayName.trim().charAt(0) || "?"}
+          </button>
+          <div className="flex md:hidden min-[87.5rem]:flex items-center gap-1 rounded-2xl border border-slate-100 bg-white p-1.5 shadow-sm dark:border-slate-800 dark:bg-slate-800">
             {isDemo ? (
               <button
                 type="button"

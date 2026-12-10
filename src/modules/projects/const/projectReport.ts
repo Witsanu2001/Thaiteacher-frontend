@@ -1,3 +1,4 @@
+import {appendActivityPhotoPages,type ActivityPhoto,type ActivityPhotoLayout} from "./activityPhotos";
 import {assessmentItems,assessmentScores,type AssessmentAnswer} from "./projectAssessment";
 import type {SchoolProject} from "./projectModel";
 import {projectBudget,projectExpenseId} from "./projectModel";
@@ -11,7 +12,7 @@ export function recordedActivityExpense(expenses:ProjectExpense[],projectId:stri
 }
 export type ScheduleStatus="on_plan"|"early"|"late";
 export type BudgetStatus="on_plan"|"under"|"over";
-export type ProjectReportDetails=ReportChoices & {reportDate?:string;memoNumber?:string;province?:string;reporterPosition?:string;director?:string;nationalStrategy?:string;goals?:string;areaPolicy?:string;projectType?:string;objectives?:string;status?:""|"completed"|"in_progress"|"not_started";actualPeriod?:string;scheduleResult?:string;participants?:string;implementationSteps?:string;quantitativeIndicators?:string;qualitativeIndicators?:string;overallResult?:string;recommendations?:string;strengths?:string;weaknesses?:string;activityResults?:Record<string,ActivityReportResult>};
+export type ProjectReportDetails=ReportChoices & {activityPhotoLayouts?:Record<string,ActivityPhotoLayout>;activityPhotos?:Record<string,ActivityPhoto[]>;reportDate?:string;memoNumber?:string;province?:string;reporterPosition?:string;director?:string;nationalStrategy?:string;goals?:string;areaPolicy?:string;projectType?:string;objectives?:string;status?:""|"completed"|"in_progress"|"not_started";actualPeriod?:string;scheduleResult?:string;participants?:string;implementationSteps?:string;quantitativeIndicators?:string;qualitativeIndicators?:string;overallResult?:string;recommendations?:string;strengths?:string;weaknesses?:string;activityResults?:Record<string,ActivityReportResult>};
 export type ReportChoices={choiceSelections?:Record<string,string[]>;plannedStartMonth?:string;plannedEndMonth?:string;actualStartMonth?:string;actualStartDate?:string;actualEndMonth?:string;assessment?:Record<string,AssessmentAnswer>;reportOwner?:string;reportDepartment?:string;scheduleStatus?:ScheduleStatus;scheduleReason?:string;actualExpense?:string;budgetStatus?:BudgetStatus};
 export function scheduleStatusFor(plannedStart?:string,plannedEnd?:string,actualStart?:string,actualEnd?:string):ScheduleStatus|undefined{
  if(!plannedStart||!plannedEnd||!actualStart||!actualEnd)return undefined;
@@ -38,7 +39,14 @@ export function projectReportError(details:ProjectReportDetails){
   for(const value of [result.achieved,result.notAchieved])if(value!==undefined&&value!==""&&(!Number.isFinite(Number(value))||Number(value)<0||Number(value)>100))return "ผลการดำเนินงานต้องเป็นร้อยละ 0–100 หรือเว้นว่าง";
   if(result.achieved&&result.notAchieved&&Number(result.achieved)+Number(result.notAchieved)>100)return "ผลบรรลุและไม่บรรลุเป้าหมายรวมกันต้องไม่เกินร้อยละ 100";
  }
- return new TextEncoder().encode(JSON.stringify(details)).length>180000?"รายละเอียดรายงานยาวเกินไป กรุณาย่อข้อความก่อนบันทึก":"";
+ for(const layout of Object.values(details.activityPhotoLayouts||{}))if(!Number.isInteger(layout.count)||layout.count<1||layout.count>6||!Number.isInteger(layout.columns)||layout.columns<1||layout.columns>3||layout.columns>layout.count)return "รูปแบบภาพกิจกรรมไม่ถูกต้อง";
+ for(const photos of Object.values(details.activityPhotos||{})){
+  if(photos.length>6)return "แต่ละกิจกรรมเพิ่มได้ไม่เกิน 6 ภาพ";
+  if(new Set(photos.map((p,i)=>p.slot??i)).size!==photos.length||photos.some(p=>p.slot!==undefined&&(!Number.isInteger(p.slot)||p.slot<0||p.slot>5)))return "ตำแหน่งภาพกิจกรรมไม่ถูกต้อง";
+  for(const p of photos)if(!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p.src)||p.caption.length>120||!(p.width>0&&p.height>0))return "ข้อมูลภาพกิจกรรมไม่ถูกต้อง";
+ }
+ if(new TextEncoder().encode(JSON.stringify(details)).length>370000)return "รูปและรายละเอียดมีขนาดรวมเกินพื้นที่รายงาน กรุณาลดจำนวนภาพหรือขนาดภาพ";
+ return new TextEncoder().encode(JSON.stringify({...details,activityPhotos:undefined})).length>180000?"รายละเอียดรายงานยาวเกินไป กรุณาย่อข้อความก่อนบันทึก":"";
 }
 const ns="http://schemas.openxmlformats.org/wordprocessingml/2006/main",blank="........................................................";
 const money=(value:number)=>new Intl.NumberFormat("th-TH",{minimumFractionDigits:2,maximumFractionDigits:2}).format(value);
@@ -163,6 +171,7 @@ export async function buildProjectReport(project:SchoolProject,school:string,exp
   }
   run.replaceWith(fragment);
  }
+ if(details.activityPhotos)await appendActivityPhotoPages(zip,doc,project,details.activityPhotos,details.activityPhotoLayouts);
  zip.file("word/document.xml",new XMLSerializer().serializeToString(doc));return zip.generateAsync({type:"uint8array"});
 }
 

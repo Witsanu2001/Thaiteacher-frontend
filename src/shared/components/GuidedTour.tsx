@@ -45,6 +45,8 @@ export default function GuidedTour({
 }) {
   const location = useLocation();
   const page = pageTours[location.pathname];
+  const query=new URLSearchParams(location.search);
+  const tourSearch=new URLSearchParams(["tour","tourTarget","tourStep"].flatMap(key=>query.has(key)?[[key,query.get(key)!]]:[])).toString();
   const storageKey = `thaiteacher-page-tour-v1:${mode}:${accountKey}:${location.pathname}`;
   const [requested, setRequested] = useState(false);
   const [index, setIndex] = useState(0);
@@ -96,9 +98,9 @@ export default function GuidedTour({
     }, 0);
     if (!page) return () => window.clearTimeout(reset);
     const timer = window.setTimeout(() => {
-      if (new URLSearchParams(location.search).get("tour") === "1") {
-        const target=new URLSearchParams(location.search).get("tourTarget");
-        const requestedStep=Number(new URLSearchParams(location.search).get("tourStep"));
+      if (new URLSearchParams(tourSearch).get("tour") === "1") {
+        const target=new URLSearchParams(tourSearch).get("tourTarget");
+        const requestedStep=Number(new URLSearchParams(tourSearch).get("tourStep"));
         const step=Number.isInteger(requestedStep)&&requestedStep>=1&&requestedStep<=page.steps.length?requestedStep-1:target?page.steps.findIndex(item=>item.target===target):0;
         setIndex(Math.max(0,step));setRequested(true);
       }
@@ -120,7 +122,7 @@ export default function GuidedTour({
     };
   }, [
     location.pathname,
-    location.search,
+    tourSearch,
     accountKey,
     autoStart,
     mode,

@@ -20,7 +20,7 @@ export default function AdminHeader({
           type="button"
           onClick={onMenu}
           aria-label="เปิดเมนู"
-          className="grid size-10 shrink-0 place-items-center rounded-xl text-slate-600 motion-safe:transition-colors hover:bg-blue-50 dark:text-slate-200 dark:hover:bg-slate-800 lg:hidden"
+          className="grid size-10 shrink-0 place-items-center rounded-xl text-slate-600 motion-safe:transition-colors hover:bg-blue-50 dark:text-slate-200 dark:hover:bg-slate-800 md:hidden"
         >
           <Menu size={22} />
         </button>

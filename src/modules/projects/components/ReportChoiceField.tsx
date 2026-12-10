@@ -10,6 +10,7 @@ export default function ReportChoiceField({
   storageKey,
   onChange,
   multiline = false,
+  inlineSelection = false,
 }: {
   label: string;
   value: string;
@@ -18,6 +19,7 @@ export default function ReportChoiceField({
   storageKey: string;
   onChange: (value: string[]) => void;
   multiline?: boolean;
+  inlineSelection?: boolean;
 }) {
   const listId = useId(),
     inputId = useId(),
@@ -153,7 +155,7 @@ export default function ReportChoiceField({
               open && active >= 0 ? `${listId}-${active}` : undefined
             }
             autoComplete="off"
-            value={draft}
+            value={draft || (inlineSelection && !open && !editing ? selected[0] || "" : "")}
             maxLength={multiline ? 4000 : 300}
             placeholder="เลือกค่าเดิม หรือพิมพ์เพิ่มได้เลย"
             onFocus={show}
@@ -203,7 +205,7 @@ export default function ReportChoiceField({
             }}
             className="w-full rounded-xl border border-slate-300 bg-white p-3 pr-20 text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
           />
-          {draft && (
+          {(draft || (inlineSelection && selected.length > 0)) && (
             <button
               type="button"
               aria-label={`ล้าง${label}`}
@@ -212,6 +214,7 @@ export default function ReportChoiceField({
                 setEditing(undefined);
                 setDraft("");
                 setQuery("");
+                if(inlineSelection)onChange([]);
                 inputRef.current?.focus();
               }}
               className="absolute inset-y-0 right-11 flex w-9 items-center justify-center text-slate-500 dark:text-slate-300"
@@ -312,7 +315,7 @@ export default function ReportChoiceField({
           {editing ? "บันทึก" : "เพิ่ม"}
         </button>
       </div>
-      {selected.length > 0 && (
+      {!inlineSelection && selected.length > 0 && (
         <div aria-label={`ค่าที่เลือก ${label}`} className="mt-2 space-y-2">
           <p className="text-xs font-semibold text-blue-700 dark:text-blue-200">
             เลือกแล้ว {selected.length} รายการ

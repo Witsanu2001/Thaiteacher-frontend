@@ -950,7 +950,7 @@ export default function SchoolFinancePage({
   };
   return (
     <div
-      className={`flex min-h-0 flex-col overflow-hidden bg-gradient-to-br from-slate-50 via-blue-50/30 to-cyan-50/40 text-slate-800 dark:from-slate-950 dark:via-slate-950 dark:to-blue-950/20 dark:text-slate-100 print:h-auto print:overflow-visible print:bg-white print:text-black ${demo ? "h-[calc(100dvh-3.5rem)]" : "h-dvh"}`}
+      className={`flex min-h-0 flex-col overflow-hidden bg-gradient-to-br from-slate-50 via-blue-50/30 to-cyan-50/40 text-slate-800 dark:from-slate-950 dark:via-slate-950 dark:to-blue-950/20 dark:text-slate-100 print:h-auto print:overflow-visible print:bg-white print:text-black h-dvh`}
     >
       <Header
         demo={demo}

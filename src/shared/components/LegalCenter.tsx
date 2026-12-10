@@ -9,7 +9,7 @@ import {
 } from "../const/legalContent";
 
 type Panel = "terms" | "privacy" | "cookies";
-const storageKey = "thaiteacher-cookie-notice-v2";
+const storageKey = "thaiteacher-cookie-notice-v3";
 
 const section = (title: string, body: string) => (
   <section className="space-y-1">
@@ -202,7 +202,7 @@ export default function LegalCenter() {
                     </div>
                     <p className="mt-2 text-sm leading-6 text-slate-500">
                       การเข้าสู่ระบบ ความปลอดภัย ธีมหน้าจอ ข้อมูลตัวอย่าง
-                      และการตั้งค่าที่คุณเลือก บางรายการเก็บในเครื่องด้วย
+                      ความคืบหน้าการสอน ตัวเลือกแบบฟอร์ม และการตั้งค่าที่คุณเลือก บางรายการเก็บในเครื่องด้วย
                       localStorage หรือพื้นที่เก็บข้อมูลของ Firebase
                     </p>
                   </div>
@@ -228,7 +228,7 @@ export default function LegalCenter() {
                     </p>
                   </div>
                   <p className="text-xs leading-6 text-slate-500">
-                    ไม่มีเครื่องมือโฆษณา
+                    ข้อมูลทดลองบางส่วนเก็บเพียงระหว่างเปิดหน้า และอาจรีเซ็ตเมื่อเปิดใหม่ การล้างข้อมูลเว็บไซต์อาจลบการตั้งค่าและประวัติตัวอย่างในเครื่อง แต่ไม่ใช่การลบข้อมูลบัญชีบนระบบ ไม่มีเครื่องมือโฆษณา
                     การปิดหน้าต่างไม่เปลี่ยนตัวเลือกสถิติที่คุณกำหนด
                   </p>
                 </>

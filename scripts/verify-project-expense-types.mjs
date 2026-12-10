@@ -5,14 +5,15 @@ const browser=await chromium.launch({channel:'chromium',headless:true});
 try{
  const page=await browser.newPage({viewport:{width:1440,height:1000}});
  const project={id:'project-fixture',name:'โครงการทดสอบประเภท',fiscalYear:2570,department:'วิชาการ',owner:'ครูทดสอบ',activities:[{id:'activity',name:'กิจกรรมทดสอบ',allocations:[{id:'fund',category:'เงินรายหัว',budget:5000}]}],expenses:[]};
+ project.activities.push({id:'activity-two',name:'กิจกรรมที่สอง',allocations:[{id:'fund-two',category:'เงินรายหัว',budget:1000}]});project.expenses.push({id:'pexp_project-fixture_activity-two_existing',activityId:'activity-two',allocationId:'fund-two',date:'2026-12-09',category:'เงินรายหัว',description:'ค่าใช้จ่ายเฉพาะกิจกรรมสอง',amount:100,documentNo:'',note:'',account:'bank',expenseType:'services'});
  let saved;
  await page.route('**/api/v1/**',route=>{
   const url=new URL(route.request().url());
   const record=()=>({id:project.id,data:JSON.stringify(project),version:'fixture-v1'});
   if(url.pathname.endsWith('/project-expenses')&&route.request().method()==='PUT'){
-   saved=route.request().postDataJSON().expense;project.expenses=[saved];return route.fulfill({json:record()});
+   saved=route.request().postDataJSON().expense;project.expenses=[...project.expenses.filter(e=>e.id!==saved.id),saved];return route.fulfill({json:record()});
   }
-  if(url.pathname.endsWith('/projects'))return route.fulfill({json:[record(),{id:'second',data:JSON.stringify({...project,id:'second',name:'โครงการอีกฝ่าย',department:'บริหาร',owner:'ครูอีกคน'}),version:'v1'}]});
+  if(url.pathname.endsWith('/projects'))return route.fulfill({json:[record(),{id:'second',data:JSON.stringify({...project,expenses:[],id:'second',name:'โครงการอีกฝ่าย',department:'บริหาร',owner:'ครูอีกคน'}),version:'v1'}]});
   return route.fulfill({json:[]});
  });
  await page.goto(server.resolvedUrls.local[0]+'scripts/fixtures/project-expense-types.html');
@@ -48,7 +49,11 @@ try{
  await toggle.focus();await page.keyboard.press('Enter');
  await expect(funds.getByText('คงเหลือในรายงาน',{exact:true})).toBeHidden();
  await page.getByText('โครงการทดสอบประเภท',{exact:true}).click();
- await page.getByRole('button',{name:'เพิ่มค่าใช้จ่าย',exact:true}).click();
+ const firstActivity=page.getByRole('region',{name:'กิจกรรม กิจกรรมทดสอบ',exact:true}),secondActivity=page.getByRole('region',{name:'กิจกรรม กิจกรรมที่สอง',exact:true});
+ await expect(firstActivity.getByText('ค่าใช้จ่ายเฉพาะกิจกรรมสอง',{exact:false})).toHaveCount(0);await expect(secondActivity.getByText('ค่าใช้จ่ายเฉพาะกิจกรรมสอง',{exact:false})).toBeVisible();
+ await secondActivity.getByRole('button',{name:'เพิ่มค่าใช้จ่าย กิจกรรมที่สอง',exact:true}).click();await expect(page.getByRole('combobox',{name:'กิจกรรม',exact:true})).toHaveCount(0);await expect(page.getByRole('heading',{name:'เพิ่มค่าใช้จ่ายกิจกรรม · กิจกรรมที่สอง',exact:true})).toBeVisible();await page.getByRole('button',{name:'ปิด',exact:true}).click();
+ await firstActivity.getByRole('button',{name:'เพิ่มค่าใช้จ่าย กิจกรรมทดสอบ',exact:true}).click();
+ for(const viewport of [{width:1440,height:700},{width:390,height:600}]){await page.setViewportSize(viewport);const dialog=page.getByRole('dialog',{name:'เพิ่มค่าใช้จ่าย',exact:true});for(const top of [0,99999]){await dialog.locator('[data-expense-form-body]').evaluate((el,top)=>el.scrollTop=top,top);await expect(dialog.getByRole('button',{name:'ยกเลิก',exact:true})).toBeInViewport();await expect(dialog.getByRole('button',{name:'บันทึกค่าใช้จ่าย',exact:true})).toBeInViewport();await expect(dialog.getByRole('button',{name:'ปิด',exact:true})).toBeInViewport();}}await page.setViewportSize({width:1440,height:1000});await page.locator('[data-expense-form-body]').evaluate(el=>el.scrollTop=0);
  const dateBox=await page.getByRole('button',{name:/^เลือกวันที่ /}).boundingBox();
  const amountBox=await page.getByRole('textbox',{name:'จำนวนเงิน',exact:true}).boundingBox();
  expect(Math.abs(dateBox.width-amountBox.width)).toBeLessThan(2);
@@ -64,7 +69,9 @@ try{
  await expect(type).toHaveCount(0);
  expect(saved.expenseType).toBe('materials');expect(saved.amount).toBe(500);expect(saved.account).toBe('bank');expect(saved.category).toBe('เงินรายหัว');
  await expect(page.getByText('ค่าวัสดุ',{exact:true})).toBeVisible();
- await page.getByRole('button',{name:'แก้ไข',exact:true}).last().click();
+ await expect(firstActivity.getByText('ซื้อวัสดุทดสอบ',{exact:false})).toBeVisible();await expect(secondActivity.getByText('ซื้อวัสดุทดสอบ',{exact:false})).toHaveCount(0);await firstActivity.locator('summary').click();await expect(firstActivity.getByText('ซื้อวัสดุทดสอบ',{exact:false})).toBeHidden();await firstActivity.locator('summary').click();
+ await firstActivity.getByRole('button',{name:'แก้ไข',exact:true}).click();
  await expect(type).toHaveValue('materials');
- console.log('PASS: fund usage starts collapsed, expands by click and collapses by keyboard; three expense types saved and retained when editing');
+ await page.getByRole('button',{name:'ยกเลิก',exact:true}).click();await (await import('node:fs/promises')).mkdir('artifacts/project-expenses',{recursive:true});await page.screenshot({path:'artifacts/project-expenses/activity-expenses.png',fullPage:true});await page.setViewportSize({width:390,height:844});await expect(firstActivity.getByRole('button',{name:'เพิ่มค่าใช้จ่าย กิจกรรมทดสอบ',exact:true})).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+ console.log('PASS: activity selection, isolated expenses, collapse, mobile; fund usage starts collapsed, expands by click and collapses by keyboard; three expense types saved and retained when editing');
 }finally{await browser.close();await server.close();}

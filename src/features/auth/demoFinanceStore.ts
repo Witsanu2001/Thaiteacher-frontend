@@ -1,3 +1,5 @@
+import {defaultExportConfig} from "../../shared/funtion/exportFormConfig";
+import {loadReportExports} from "../../shared/funtion/reportExportArchive";
 import {configureReportExportSync} from "../../shared/funtion/reportExportArchive";
 import type { DailyReport, FinanceSchool } from "../../shared/funtion/types";
 import { scopedStorage, setStorageUser, configureStorageSync } from "../../shared/funtion/scopedStorage";
@@ -36,6 +38,10 @@ export function enterDemoScope() {
   configureStorageSync(null);
   configureReportExportSync(null);
   if (!readDemoSchools().length) scopedStorage.setItem("school-finances-v2", JSON.stringify(sample));
+  if(!scopedStorage.getItem("demo-export-samples-v1")){
+    const report=loadDemoReports()[0];
+    if(report){const records=(["Word","PDF","Excel","Print"] as const).map((format,i)=>({id:`demo-export-${i}`,school:demoSchoolName,createdAt:new Date(Date.now()-(i+1)*86400000).toISOString(),format,date:report.date,rows:report.rows,layout:null,config:{...defaultExportConfig,schoolDisplayName:demoSchoolName,makerName:"ครูตัวอย่าง"},name:`ข้อมูลตัวอย่าง · รายงานเงินคงเหลือ ${format}`}));scopedStorage.setLocalItem(`school-report-exports:${demoSchoolName}`,JSON.stringify([...loadReportExports(demoSchoolName),...records]));scopedStorage.setLocalItem("demo-export-samples-v1","1");}
+  }
 }
 
 export function loadDemoReports(): DailyReport[] {

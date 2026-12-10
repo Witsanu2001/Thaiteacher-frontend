@@ -4,6 +4,7 @@ import {
   expenseTypeLabel,
   type ExpenseType,
 } from "../../shared/const/expenseTypes";
+import {demoProjectData} from "./const/projectDemo";
 import PageSkeleton,{DocumentSkeleton} from "../../shared/components/LoadingSkeleton";
 import ModalPortal from "../../shared/components/ModalPortal";
 import TransactionAuthorLine from "../../shared/components/TransactionAuthorLine";
@@ -64,7 +65,7 @@ import {
   type ProjectExpense,
 } from "../../config/services/projects.service";
 
-const ProjectReportDialog=lazy(()=>import("./components/ProjectReportDialog"));
+const ProjectReportPage=lazy(()=>import("./components/ProjectReportPage"));
 const money = (value: number) =>
   new Intl.NumberFormat("th-TH", {
     minimumFractionDigits: 2,
@@ -168,8 +169,10 @@ export default function ProjectWorkspacePage() {
   const [projects, setProjects] = useState<SchoolProject[]>([]);
   const [expenses, setExpenses] = useState<PreviewExpense[]>([]);
   const [selectedId, setSelectedId] = useState("");
-  const [reportOpen,setReportOpen]=useState(false);
+  const reportOpen=sourceParams.get("report")==="1";
+  const setReportOpen=(open:boolean)=>setSourceParams(current=>{const next=new URLSearchParams(current);if(open){next.set("report","1");next.set("projectId",selectedId||sourceProject);}else next.delete("report");return next;});
   const [draft, setDraft] = useState<SchoolProject | null>(null);
+  const [reportTourTarget,setReportTourTarget]=useState("");
   const [expenseDraft, setExpenseDraft] = useState<ExpenseDraft | null>(null);
   const [editingExpenseId, setEditingExpenseId] = useState<string | null>(null);
   const [importPreview, setImportPreview] = useState<SchoolProject[] | null>(
@@ -194,8 +197,9 @@ export default function ProjectWorkspacePage() {
       let active = true;
       queueMicrotask(() => {
         if (active) {
-          setProjects([]);
-          setExpenses([]);
+          const sample=demoProjectData(fiscalYear);
+          setProjects([sample.project]);
+          setExpenses(sample.expenses);
           setSelectedId("");
           setLoadedScope("demo");
         }
@@ -225,7 +229,7 @@ export default function ProjectWorkspacePage() {
     return () => {
       active = false;
     };
-  }, [demo, user, viewAsUid, scope, setError]);
+  }, [demo, user, viewAsUid, scope, setError, fiscalYear]);
   const tourProject: SchoolProject = {
     id: "tour-project",
     fiscalYear,
@@ -283,9 +287,6 @@ export default function ProjectWorkspacePage() {
     (project) =>
       project.id === (selectedId || sourceProject) &&
       project.fiscalYear === fiscalYear,
-  );
-  const firstFundedActivity = selected?.activities.find(
-    (activity) => activity.allocations.length,
   );
   const expenseActivity = selected?.activities.find(
     (activity) => activity.id === expenseDraft?.activityId,
@@ -423,6 +424,10 @@ export default function ProjectWorkspacePage() {
       if (detail?.path !== "/finance/projects") return;
       setDraft(null);
       setExpenseDraft(null);
+      const reportStep=["จัดทำรายงานโครงการ","เพิ่มภาพกิจกรรมในรายงาน","บันทึกและส่งออกรายงาน"].includes(detail.title);
+      setReportTourTarget((event as CustomEvent<{target?:string}>).detail.target||"");
+      setSourceParams(current=>{const next=new URLSearchParams(current);next.delete("projectId");if(reportStep){next.set("report","1");next.set("projectId",tourProject.id);}else next.delete("report");return next;});
+
       if (
         ["ดูวงเงินรวม", "ค้นหาโครงการ", "เปิดรายละเอียดโครงการ"].includes(
           detail.title,
@@ -440,7 +445,7 @@ export default function ProjectWorkspacePage() {
         openEditor(tourProject);
       if (
         detail.title === "ดูกิจกรรมและแหล่งเงิน" ||
-        detail.title === "ตรวจรายการค่าใช้จ่าย"
+        ["ตรวจรายการค่าใช้จ่าย","จัดทำรายงานโครงการ","เพิ่มภาพกิจกรรมในรายงาน","บันทึกและส่งออกรายงาน"].includes(detail.title)
       )
         setSelectedId(tourProject.id);
       if (detail.title === "เพิ่มค่าใช้จ่ายกิจกรรม") {
@@ -463,7 +468,7 @@ export default function ProjectWorkspacePage() {
   useEffect(() => {
     if (tourActive) return;
     const reset = window.setTimeout(() => {
-      if (selectedId === "tour-project") setSelectedId("");
+      if (selectedId === "tour-project") {setSelectedId("");setSourceParams(current=>{const next=new URLSearchParams(current);next.delete("report");next.delete("projectId");return next;});}
       if (draft?.id === "tour-project") setDraft(null);
       if (expenseDraft?.activityId === "tour-internet") setExpenseDraft(null);
     }, 0);
@@ -909,6 +914,12 @@ export default function ProjectWorkspacePage() {
 
   if (loading) return <PageSkeleton />;
 
+  if(reportOpen&&selected)return <Suspense fallback={<DocumentSkeleton label="กำลังเปิดรายงานโครงการ…"/>}><ProjectReportPage tourTarget={tourActive?reportTourTarget:undefined} key={selected.id} project={selected} school={school} choiceProjects={projects} provinceStorageKey={`school-project-report-province:${schoolKey}`} defaultProvince={projects.find(item=>item.report?.province?.trim())?.report?.province} expenses={expenseFor(selected.id)} readOnly={readOnly||tourActive} onClose={()=>setReportOpen(false)} onSave={async details=>{
+    if(readOnly)throw new Error("แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อบันทึก");
+    const saved=await persistProject({...selected,report:details},expenseFor(selected.id));
+    setProjects(current=>current.map(item=>item.id===saved.id?saved:item));
+  }}/></Suspense>;
+
   return (
     <div className="space-y-5 text-slate-900 dark:text-slate-100">
       {error && (
@@ -943,6 +954,10 @@ export default function ProjectWorkspacePage() {
       )}
       {selected ? (
         <div className="space-y-5">
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => {
@@ -951,24 +966,18 @@ export default function ProjectWorkspacePage() {
               next.delete("projectId");
               setSourceParams(next);
             }}
-            className="flex items-center gap-2 text-sm font-semibold text-blue-600"
+            aria-label="กลับรายการโครงการ" title="กลับรายการโครงการ" className="grid size-10 shrink-0 place-items-center rounded-xl border border-slate-200 text-blue-600 hover:bg-blue-50 dark:border-slate-700 dark:text-blue-300 dark:hover:bg-slate-800"
           >
-            <ArrowLeft size={16} />
-            กลับรายการโครงการ
+            <ArrowLeft size={18} />
           </button>
-          <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-            <div className="flex flex-wrap justify-between gap-3">
-              <div>
-                <p className="text-sm text-blue-600">
-                  {selected.department || "ไม่ระบุฝ่าย"}
-                </p>
-                <h3 className="mt-1 text-xl font-bold">{selected.name}</h3>
-                <p className="mt-2 text-sm text-slate-500">
-                  ผู้รับผิดชอบ: {selected.owner || "ยังไม่ระบุ"}
-                </p>
+                  <div className="min-w-0">
+                    <p className="text-xs text-blue-600 dark:text-blue-400">{selected.department || "ไม่ระบุฝ่าย"}</p>
+                    <h3 className="break-words text-lg font-bold">{selected.name}</h3>
+                  </div>
+                </div>
               </div>
-              <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={()=>setReportOpen(true)} className={`${button} border border-blue-200 text-blue-700 dark:border-blue-900 dark:text-blue-300`}><FileText size={16}/>รายงานโครงการ</button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button data-tour="project-report-button" type="button" onClick={()=>setReportOpen(true)} className={`${button} border border-blue-200 text-blue-700 dark:border-blue-900 dark:text-blue-300`}><FileText size={16}/>รายงานโครงการ</button>
                 <button
                   type="button"
                   title={
@@ -999,7 +1008,7 @@ export default function ProjectWorkspacePage() {
                 </button>
               </div>
             </div>
-            <div className="mt-5 grid gap-3 sm:grid-cols-3">
+            <div className="mt-3 grid gap-2 sm:grid-cols-3">
               {[
                 ["วงเงิน", projectBudget(selected)],
                 ["ใช้จ่ายแล้ว", spent(selected.id)],
@@ -1007,22 +1016,22 @@ export default function ProjectWorkspacePage() {
               ].map(([label, value]) => (
                 <div
                   key={label}
-                  className="rounded-xl bg-blue-50 p-4 dark:bg-blue-950/40"
+                  className="rounded-xl bg-blue-50 px-3 py-2 dark:bg-blue-950/40"
                 >
                   <p className="text-sm text-slate-500">{label}</p>
-                  <p className="mt-1 text-xl font-bold tabular-nums">
+                  <p className="mt-0.5 text-lg font-bold tabular-nums">
                     {money(Number(value))} บาท
                   </p>
                 </div>
               ))}
             </div>
           </section>
-          <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(20rem,0.9fr)]">
-            <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+          <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
               <div className="flex items-center justify-between">
-                <h4 data-tour="project-activities" className="font-bold">
-                  กิจกรรมและแหล่งเงิน
-                </h4>
+                <div className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1">
+                  <h4 data-tour="project-activities" className="font-bold">กิจกรรมและแหล่งเงิน</h4>
+                  <p className="text-sm text-slate-500 dark:text-slate-400">ผู้รับผิดชอบ: {selected.owner || "ยังไม่ระบุ"}</p>
+                </div>
                 <button
                   type="button"
                   title={
@@ -1037,74 +1046,34 @@ export default function ProjectWorkspacePage() {
                   + เพิ่มกิจกรรม
                 </button>
               </div>
-              {selected.activities.length ? (
-                <div className="mt-3 space-y-3">
-                  {selected.activities.map((activity) => (
-                    <ActivityBalanceCard
-                      key={activity.id}
-                      activity={activity}
-                      spentForSource={(category) =>
-                        viewExpenseFor(selected.id)
-                          .filter(
-                            (entry) =>
-                              entry.id.startsWith(
-                                projectExpenseId(selected.id, activity.id),
-                              ) && entry.category === category,
-                          )
-                          .reduce((sum, entry) => sum + entry.amount, 0)
-                      }
-                    />
-                  ))}
-                </div>
-              ) : (
-                <p className="mt-3 text-sm text-slate-500">ยังไม่มีกิจกรรม</p>
-              )}
-            </section>
-            <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h4 data-tour="project-expense-list" className="font-bold">
-                    ค่าใช้จ่ายรายกิจกรรม
-                  </h4>
-                </div>
-                <button
-                  type="button"
-                  title={
-                    readOnly
-                      ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน"
-                      : undefined
-                  }
-                  disabled={readOnly || !firstFundedActivity || saving}
+            <div className="mt-3 space-y-4">
+              {selected.activities.map((activity,index)=>{
+                const entries=viewExpenseFor(selected.id).filter(entry=>(entry.activityId===activity.id||entry.id.startsWith(projectExpenseId(selected.id,activity.id)))&&(!sourceFilter||matchesSource(entry)));
+                return <ActivityBalanceCard key={activity.id} activity={activity} spentForSource={category=>viewExpenseFor(selected.id).filter(entry=>entry.id.startsWith(projectExpenseId(selected.id,activity.id))&&entry.category===category).reduce((sum,entry)=>sum+entry.amount,0)} actions={
+                  <button type="button" aria-label={`เพิ่มค่าใช้จ่าย ${activity.name}`} title={readOnly?"แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน":!activity.allocations.length?"กำหนดแหล่งเงินของกิจกรรมก่อนเพิ่มค่าใช้จ่าย":undefined} disabled={readOnly||!activity.allocations.length||saving}
                   onClick={() => {
                     setEditingExpenseId(null);
                     setExpenseDraft({
-                      activityId: firstFundedActivity!.id,
+                      activityId: activity.id,
                       date:
-                        fiscalYear === currentFiscalYear()
+                        !demo && fiscalYear === currentFiscalYear()
                           ? todayIso()
                           : [...yearReports].sort((a, b) =>
                               b.date.localeCompare(a.date),
                             )[0]?.date || firstDayOfFiscalYear(fiscalYear),
-                      allocationId: firstFundedActivity!.allocations[0].id,
-                      category: firstFundedActivity!.allocations[0].category,
+                      allocationId: activity.allocations[0].id,
+                      category: activity.allocations[0].category,
                       description: "",
                       amount: "",
                       documentNo: "",
                       account: "",
                     });
                   }}
-                  className={`${button} bg-blue-600 text-white disabled:opacity-40`}
-                >
-                  <Plus size={16} />
-                  เพิ่มค่าใช้จ่าย
-                </button>
-              </div>
-              {viewExpenseFor(selected.id).filter(
-                (entry) => !sourceFilter || matchesSource(entry),
-              ).length ? (
-                viewExpenseFor(selected.id)
-                  .filter((entry) => !sourceFilter || matchesSource(entry))
-                  .map((entry) => (
+                    className={`${button} shrink-0 bg-blue-600 text-white disabled:opacity-40`}><Plus size={16}/>เพิ่มค่าใช้จ่าย</button>
+                }>
+                  <details open={entries.length>0} className="mt-4 border-t border-slate-200 pt-3 dark:border-slate-700">
+                    <summary data-tour={index===0?"project-expense-list":undefined} className="cursor-pointer text-sm font-semibold text-slate-700 dark:text-slate-200">ค่าใช้จ่าย {entries.length} รายการ · รวม {money(entries.reduce((sum,entry)=>sum+entry.amount,0))} บาท</summary>
+                    {entries.length?entries.map(entry=>(
                     <div
                       key={entry.id}
                       className="mt-3 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700"
@@ -1117,15 +1086,10 @@ export default function ProjectWorkspacePage() {
                           − {money(entry.amount)} บาท
                         </strong>
                       </div>
+                      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+                        <div className="min-w-0 flex-1">
                       <p className="mt-2 font-semibold">
-                        {
-                          selected.activities.find((activity) =>
-                            entry.id.startsWith(
-                              projectExpenseId(selected.id, activity.id),
-                            ),
-                          )?.name
-                        }{" "}
-                        · {entry.description}
+                        {entry.description}
                         <span className="ml-2 inline-block rounded-lg bg-violet-50 px-2 py-1 text-xs font-medium text-violet-700 dark:bg-violet-950 dark:text-violet-300">
                           {expenseTypeLabel(entry.expenseType)}
                         </span>
@@ -1140,24 +1104,12 @@ export default function ProjectWorkspacePage() {
                               ? "เงินฝากส่วนราชการผู้เบิก"
                               : "ยังไม่เชื่อมทะเบียนรายจ่าย · กดแก้ไขเพื่อเลือกช่องทาง"}
                       </p>
-                      <TransactionAuthorLine
-                        entry={entry}
-                        viewAsUid={viewAsUid}
-                      />
-                      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 dark:border-slate-700">
-                        {entry.attachment && (
-                          <button
-                            type="button"
-                            onClick={() => void openExpenseAttachment(entry)}
-                            className="inline-flex min-w-0 items-center gap-1 text-xs font-semibold text-blue-600"
-                          >
-                            <Paperclip size={14} />
-                            <span className="max-w-44 truncate">
-                              {entry.attachment.name}
-                            </span>
-                          </button>
-                        )}
-                        <div className="ml-auto flex gap-2">
+                        </div>
+                      <div className="ml-auto flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+                        <div className="min-w-0 text-right">
+                          <TransactionAuthorLine entry={entry} viewAsUid={viewAsUid}/>
+                        </div>
+                        <div className="flex shrink-0 gap-2">
                           <button
                             type="button"
                             title={
@@ -1207,17 +1159,29 @@ export default function ProjectWorkspacePage() {
                           </button>
                         </div>
                       </div>
+                      </div>
+                      {entry.attachment&&<div className="mt-2">
+                        {entry.attachment && (
+                          <button
+                            type="button"
+                            onClick={() => void openExpenseAttachment(entry)}
+                            className="inline-flex min-w-0 items-center gap-1 text-xs font-semibold text-blue-600"
+                          >
+                            <Paperclip size={14} />
+                            <span className="max-w-44 truncate">
+                              {entry.attachment.name}
+                            </span>
+                          </button>
+                        )}
+                      </div>}
                     </div>
-                  ))
-              ) : (
-                <p className="mt-5 text-center text-sm text-slate-500">
-                  {sourceFilter
-                    ? "ไม่พบค่าใช้จ่ายต้นทางที่ตรงกับวันที่และประเภทเงิน"
-                    : "ยังไม่มีค่าใช้จ่าย"}
-                </p>
-              )}
-            </section>
-          </div>
+                    )):<p className="mt-3 text-sm text-slate-500">{sourceFilter?"ไม่พบค่าใช้จ่ายต้นทางที่ตรงกับวันที่และประเภทเงิน":"ยังไม่มีค่าใช้จ่ายในกิจกรรมนี้"}</p>}
+                  </details>
+                </ActivityBalanceCard>;
+              })}
+              {!selected.activities.length&&<p className="text-sm text-slate-500">ยังไม่มีกิจกรรม</p>}
+            </div>
+          </section>
         </div>
       ) : (
         <>
@@ -1568,11 +1532,6 @@ export default function ProjectWorkspacePage() {
           }
         />
       )}
-      {reportOpen&&selected&&<Suspense fallback={<DocumentSkeleton label="กำลังเปิดรายงานโครงการ…"/>}><ProjectReportDialog key={selected.id} project={selected} school={school} choiceProjects={projects} provinceStorageKey={`school-project-report-province:${schoolKey}`} defaultProvince={projects.find(item=>item.report?.province?.trim())?.report?.province} expenses={expenseFor(selected.id)} readOnly={readOnly} onClose={()=>setReportOpen(false)} onSave={async details=>{
-        if(readOnly)throw new Error("แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อบันทึก");
-        const saved=await persistProject({...selected,report:details},expenseFor(selected.id));
-        setProjects(current=>current.map(item=>item.id===saved.id?saved:item));
-      }}/></Suspense>}
       {importPreview && (
         <ModalPortal>
           <div className="fixed inset-0 z-50 grid place-items-end bg-slate-950/60 sm:place-items-center sm:p-4">
@@ -1635,44 +1594,16 @@ export default function ProjectWorkspacePage() {
               aria-label={
                 editingExpenseId ? "แก้ไขค่าใช้จ่าย" : "เพิ่มค่าใช้จ่าย"
               }
-              className="max-h-[100dvh] w-full overflow-y-auto rounded-t-3xl bg-white p-4 dark:bg-slate-900 sm:max-h-[92dvh] sm:max-w-4xl sm:rounded-3xl sm:p-6"
+              className="flex max-h-[100dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white dark:bg-slate-900 sm:max-h-[92dvh] sm:max-w-4xl sm:rounded-3xl"
             >
-              <h3 className="text-xl font-bold">
-                {editingExpenseId
-                  ? "แก้ไขค่าใช้จ่ายกิจกรรม"
-                  : "เพิ่มค่าใช้จ่ายกิจกรรม"}
-              </h3>
-              <div className="mt-4 grid gap-x-5 gap-y-3 md:grid-cols-2">
-                <label className="block min-w-0 md:col-span-2">
-                  กิจกรรม
-                  <select
-                    value={expenseDraft.activityId}
-                    disabled={!!editingExpenseId}
-                    onChange={(event) =>
-                      setExpenseDraft({
-                        ...expenseDraft,
-                        activityId: event.target.value,
-                        allocationId:
-                          selected.activities.find(
-                            (activity) => activity.id === event.target.value,
-                          )?.allocations[0]?.id || "",
-                        category:
-                          selected.activities.find(
-                            (activity) => activity.id === event.target.value,
-                          )?.allocations[0]?.category || "",
-                      })
-                    }
-                    className={input}
-                  >
-                    {selected.activities
-                      .filter((activity) => activity.allocations.length)
-                      .map((activity) => (
-                        <option key={activity.id} value={activity.id}>
-                          {activity.name}
-                        </option>
-                      ))}
-                  </select>
-                </label>
+              <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200 p-4 dark:border-slate-700 sm:px-6">
+                <h3 className="min-w-0 break-words text-xl font-bold">
+                  {editingExpenseId ? "แก้ไขค่าใช้จ่ายกิจกรรม" : "เพิ่มค่าใช้จ่ายกิจกรรม"} · {expenseActivity?.name || "ไม่พบกิจกรรม"}
+                </h3>
+                <button type="button" disabled={saving} onClick={()=>{setExpenseDraft(null);setEditingExpenseId(null);setError("");}} className={`${button} shrink-0 border border-slate-200 dark:border-slate-700`}><X size={17}/>ปิด</button>
+              </div>
+              <div data-expense-form-body className="min-h-0 overflow-y-auto p-4 sm:px-6">
+              <div className="grid gap-x-5 gap-y-3 md:grid-cols-2">
                 <label className="block min-w-0">
                   วันที่
                   <div className="mt-1">
@@ -1875,7 +1806,8 @@ export default function ProjectWorkspacePage() {
                   </strong>
                 </p>
               </div>
-              <div className="mt-5 flex justify-end gap-2">
+              </div>
+              <div data-expense-form-actions className="flex shrink-0 justify-end gap-2 border-t border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900 sm:px-6">
                 <button
                   type="button"
                   onClick={() => {

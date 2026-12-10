@@ -64,9 +64,9 @@ export default function DemoApp({
           onSignOut={onLogin}
           isSupperAdmin={false}
           isDemo
-          showTour={Boolean(user)}
+          showTour
         />
-        <div ref={contentRef} className="lg:pl-64">
+        <div ref={contentRef} className="md:pl-20 min-[87.5rem]:pl-64">
           {loginError && !user && (
             <div
               role="alert"
@@ -94,14 +94,13 @@ export default function DemoApp({
             demo
             onLogin={onLogin}
           />
-          {user && accountKey && (
-            <GuidedTour
-              accountKey={accountKey}
+          <GuidedTour
+              accountKey={accountKey||"public-demo"}
               dark={dark}
+              autoStart={Boolean(user)}
               user={user}
               completedTours={completedTours}
             />
-          )}
         </div>
       </div>
     </div>

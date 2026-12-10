@@ -121,7 +121,7 @@ export default function Header({
     <>
       <header ref={headerRef} data-app-header className="sticky top-0 z-30 shrink-0 border-b border-blue-100 bg-white app-header-gutter py-2.5 shadow-sm shadow-blue-100/30 dark:border-slate-800 dark:bg-slate-900 dark:shadow-none sm:py-3 print:hidden">
         <div className="flex min-h-11 min-w-0 items-center gap-2 sm:gap-3">
-          <button type="button" onClick={() => { setContextOpen(false); onMenu(); }} data-tour="menu-button" aria-label="เปิดเมนู" className="grid size-11 shrink-0 place-items-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 lg:hidden">
+          <button type="button" onClick={() => { setContextOpen(false); onMenu(); }} data-tour="menu-button" aria-label="เปิดเมนู" className="grid size-11 shrink-0 place-items-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 md:hidden">
             <Menu size={23} />
           </button>
           <div className="min-w-0 flex-1">

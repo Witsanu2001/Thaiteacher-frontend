@@ -86,6 +86,19 @@ with ZipFile(source) as original:
     activity=tables[0];rows=activity.findall('w:tr',ns);prototype=copy.deepcopy(rows[2])
     for row in rows[2:]:activity.remove(row)
     for cell,text in zip(prototype.findall('w:tc',ns),['{{activity.name}}','{{activity.indicator}}','{{activity.expense}}','{{activity.achieved}}','{{activity.notAchieved}}','{{activity.note}}']):value(cell,text)
+    # Move a complete activity to the next page instead of leaving the blank
+    # lower portion of a split row underneath the repeated header.
+    row_properties=prototype.find('w:trPr',ns)
+    if row_properties is None:row_properties=E.SubElement(prototype,w+'trPr')
+    if row_properties.find('w:cantSplit',ns) is None:E.SubElement(row_properties,w+'cantSplit')
+    for height in list(row_properties.findall('w:trHeight',ns)):row_properties.remove(height)
+    for cell in prototype.findall('w:tc',ns):
+        for extra in cell.findall('w:p',ns)[1:]:cell.remove(extra)
+        for p in cell.findall('w:p',ns):
+            props=p.find('w:pPr',ns)
+            if props is None:props=E.SubElement(p,w+'pPr')
+            for old in list(props.findall('w:keepNext',ns)):props.remove(old)
+            E.SubElement(props,w+'keepNext',{w+'val':'0'})
     activity.append(prototype)
     # Keep both header rows together and repeat them when activities span pages.
     for row in activity.findall('w:tr',ns)[:2]:
@@ -194,9 +207,6 @@ paragraphs[0]._p.addprevious(header._tbl)
 paragraphs[0]._p.getparent().remove(paragraphs[0]._p)
 
 def memo_fields(anchor,widths,fields):
-    from PIL import ImageFont
-    dot_font=ImageFont.truetype(str(output.parent.parent/'fonts'/'THSarabun.ttf'),160)
-    dot_width=dot_font.getlength('.')/10
     table=document.add_table(rows=1,cols=len(widths))
     table.autofit=False
     for column,width in zip(table.columns,widths):column.width=width
@@ -224,12 +234,10 @@ def memo_fields(anchor,widths,fields):
             position=OxmlElement('w:position');position.set(qn('w:val'),'-3')
             field_run._element.get_or_add_rPr().append(position)
         if not is_label:
-            dots=cell.add_paragraph();memo_line(dots)
-            dots.paragraph_format.line_spacing=Pt(5)
-            dots.alignment=WD_ALIGN_PARAGRAPH.DISTRIBUTE
-            dot_run=official_run(dots,'.'*max(1,int((width/12700)/dot_width)-2))
-            position=OxmlElement('w:position');position.set(qn('w:val'),'18')
-            dot_run._element.get_or_add_rPr().append(position)
+            # Native Word dotted underline follows the data baseline directly.
+            props=field_run._element.get_or_add_rPr()
+            for old in list(props.findall(qn('w:u'))):props.remove(old)
+            underline=OxmlElement('w:u');underline.set(qn('w:val'),'dotted');props.append(underline)
     anchor._p.addprevious(table._tbl)
     anchor._p.getparent().remove(anchor._p)
 
@@ -385,6 +393,39 @@ for element in document.element.body:
                 rp=run._element.get_or_add_rPr()
                 for old in list(rp.findall(qn('w:'+tag))):rp.remove(old)
                 size=OxmlElement('w:'+tag);size.set(qn('w:val'),'28');rp.append(size)
+
+# Remove inherited whitespace and keep each three-line signer block together.
+for p in list(document.paragraphs):
+    if not p.text.strip() and not p._p.xpath('.//w:drawing|.//w:br|./w:pPr/w:sectPr'):
+        p._p.getparent().remove(p._p)
+for p in document.paragraphs:
+    if not p.text.startswith('ลงชื่อ '):continue
+    p.paragraph_format.space_before=Pt(18)
+    p.paragraph_format.space_after=Pt(0)
+    p.paragraph_format.page_break_before=False
+    p.paragraph_format.keep_with_next=True
+    p.paragraph_format.keep_together=True
+    following=p._p.getnext()
+    for index in range(2):
+        if following is None or following.tag!=qn('w:p'):break
+        line=Paragraph(following,document)
+        line.paragraph_format.space_before=Pt(0)
+        line.paragraph_format.space_after=Pt(0)
+        line.paragraph_format.page_break_before=False
+        line.paragraph_format.keep_with_next=index==0
+        line.paragraph_format.keep_together=True
+        following=following.getnext()
+    # Keep the director's comment lines with the director's signature.
+    previous=p._p.getprevious()
+    while previous is not None and previous.tag==qn('w:p'):
+        line=Paragraph(previous,document)
+        if not line.text.strip() or set(line.text.strip())<=set('.\n\t '):
+            line.paragraph_format.keep_with_next=True
+            line.paragraph_format.keep_together=True
+            previous=previous.getprevious()
+        else:
+            if line.text.strip().startswith('ความคิดเห็น'):line.paragraph_format.keep_with_next=True
+            break
 
 document.save(output)
 print(output)

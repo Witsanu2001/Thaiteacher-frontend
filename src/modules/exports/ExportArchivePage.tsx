@@ -172,6 +172,7 @@ export default function ExportArchivePage({
               >
                 <ExportFormatIcon format={item.format} />
                 <div className="min-w-0 flex-1">
+                  {demo&&item.id.startsWith("demo-export-")&&<span className="text-xs text-blue-600 dark:text-blue-300">ประวัติสมมติสำหรับทดลอง</span>}
                   <h4 className="font-semibold">
                     {item.kind==="cashbook"?(item.name||"เอกสารรายรับ–รายจ่าย"):`รายงานเงินคงเหลือประจำวัน · ${thaiDate(item.date)}`}
                   </h4>

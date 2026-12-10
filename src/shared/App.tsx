@@ -161,7 +161,7 @@ function AppContent({
             onUnreadCountChange={setUnreadChatCount}
           />
         )}
-        <div ref={contentRef} className="lg:pl-64 print:pl-0">
+        <div ref={contentRef} className="md:pl-20 min-[87.5rem]:pl-64 print:pl-0">
           {viewError && (
             <p
               role="alert"

@@ -6,8 +6,14 @@ const server=await createServer({server:{host:'127.0.0.1',port:0}});await server
 const browser=await chromium.launch({channel:'chromium',headless:true});
 try{
  const page=await browser.newPage({viewport:{width:1440,height:1000}});
+ let allowLeaving=true;
+ page.on('dialog',async prompt=>{if(allowLeaving)await prompt.accept();else await prompt.dismiss();});
  await page.clock.setFixedTime(new Date('2026-12-09T05:00:00Z'));
  let project={id:'report-test',name:'โครงการส่งเสริมการเรียนรู้',fiscalYear:2570,department:'วิชาการ',owner:'ครูทดสอบ',activities:[{id:'a',name:'กิจกรรมอ่านหนังสือ',allocations:[{id:'f',category:'เงินรายหัว',budget:5000}]}],expenses:[{id:'pexp_report-test_a_1',activityId:'a',allocationId:'f',date:'2026-12-07',category:'เงินรายหัว',description:'ซื้อหนังสือ',amount:1250,documentNo:'001',note:'',account:'bank'}]};
+ if(process.env.PROJECT_REPORT_MULTIPAGE==='1'){
+  for(let index=2;index<=11;index++)project.activities.push({id:'extra-'+index,name:'กิจกรรมส่งเสริมการเรียนรู้ของนักเรียนลำดับที่ '+index,allocations:[]});
+  project.report={activityResults:Object.fromEntries(project.activities.slice(1).map(activity=>[activity.id,{indicator:'นักเรียนได้เข้าร่วมกิจกรรมพัฒนาความรู้และทักษะที่หลากหลาย สามารถนำความรู้ไปประยุกต์ใช้ในการเรียนและการดำเนินชีวิตประจำวัน',achieved:'100'}]))};
+ }
  let writes=0;
  await page.route('**/api/v1/**',route=>{
   const url=new URL(route.request().url());
@@ -22,18 +28,29 @@ try{
  await page.evaluate(async()=>{const {setStorageUser}=await import('/src/shared/funtion/scopedStorage.ts');setStorageUser('expense-fixture');});
  await page.getByText(project.name,{exact:true}).click();
  await page.getByRole('button',{name:'รายงานโครงการ',exact:true}).click();
- const dialog=page.getByRole('dialog',{name:'รายงานโครงการ',exact:true});
+ const dialog=page.getByRole('region',{name:'รายงานโครงการ',exact:true});
  await expect(dialog).toBeVisible();
+ const topicNav=dialog.getByRole('navigation',{name:'หัวข้อรายงานโครงการ'});
+ await expect(topicNav.getByRole('button')).toHaveCount(16);
+ await topicNav.getByRole('button',{name:'แบบประเมิน',exact:true}).click();
+ await expect.poll(()=>dialog.locator('fieldset').nth(14).evaluate(target=>Math.round(target.getBoundingClientRect().top-target.parentElement.getBoundingClientRect().top))).toBeLessThan(80);
+ await expect(topicNav).toBeInViewport();
+ await topicNav.getByRole('button',{name:'บันทึกข้อความ',exact:true}).click();
+ await expect.poll(()=>dialog.getByRole('group',{name:'ข้อมูลบันทึกข้อความ',exact:true}).evaluate(target=>Math.round(target.getBoundingClientRect().top-target.parentElement.getBoundingClientRect().top))).toBeLessThan(80);
  const sections=await dialog.locator('fieldset > legend').allTextContents();
  expect(sections.slice(0,2).map(text=>text.trim())).toEqual(['ข้อมูลบันทึกข้อความ','ข้อมูลโครงการ']);
- expect(sections.slice(2,-1).map(text=>Number(text.trim().match(/^\d+/)?.[0]))).toEqual([1,2,3,4,5,6,7,8,9,10,11,12]);
- expect(sections.at(-1)).toContain('การประเมินผลโครงการตามแผนปฏิบัติการ โรงเรียนทดสอบ ปีงบประมาณ 2570');
+ expect(sections.slice(2,-2).map(text=>Number(text.trim().match(/^\d+/)?.[0]))).toEqual([1,2,3,4,5,6,7,8,9,10,11,12]);
+ expect(sections.at(-2)).toContain('การประเมินผลโครงการตามแผนปฏิบัติการ โรงเรียนทดสอบ ปีงบประมาณ 2570');
  const metadata=dialog.getByRole('group',{name:'ข้อมูลโครงการ',exact:true});
  expect(await metadata.locator('input[aria-label]').evaluateAll(inputs=>inputs.map(input=>input.getAttribute('aria-label')))).toEqual(['สนองยุทธศาสตร์ชาติที่','เป้าประสงค์','สนองนโยบายของสำนักงานเขตพื้นที่','ฝ่ายผู้รับผิดชอบ','ผู้รับผิดชอบโครงการ','ลักษณะโครงการ','งบประมาณทั้งสิ้น (บาท)']);
  await expect(metadata.getByLabel('งบประมาณทั้งสิ้น (บาท)',{exact:true})).toHaveValue('5,000.00');
  await dialog.getByLabel('จังหวัด',{exact:true}).fill('นครศรีธรรมราช');
  await dialog.getByLabel('จังหวัด',{exact:true}).press('Tab');
- await dialog.getByRole('button',{name:'ปิดรายงานโครงการ'}).click();
+ allowLeaving=false;
+ await dialog.getByRole('button',{name:'กลับหน้าโครงการ'}).click();
+ await expect(dialog).toBeVisible();
+ allowLeaving=true;
+ await dialog.getByRole('button',{name:'กลับหน้าโครงการ'}).click();
  await page.getByRole('button',{name:'รายงานโครงการ',exact:true}).click();
  await expect(dialog.getByLabel('จังหวัด',{exact:true})).toHaveValue('นครศรีธรรมราช');
  expect(await page.evaluate(()=>localStorage.getItem('thaiteacher-user:expense-fixture:school-project-report-province:fixture'))).toBe('นครศรีธรรมราช');
@@ -48,11 +65,19 @@ try{
  await dialog.getByRole('combobox',{name:'ผู้รับผิดชอบโครงการ',exact:true}).press('Escape');
  await expect(dialog.getByRole('listbox')).toHaveCount(0);
  for(const [label,value] of [['ตำแหน่งผู้รายงาน','ครูชำนาญการ'],['ชื่อผู้อำนวยการ','นายผู้อำนวยการ ทดสอบ'],['สนองยุทธศาสตร์ชาติที่','ยุทธศาสตร์ที่ 3 พัฒนาศักยภาพคน'],['เป้าประสงค์','ผู้เรียนมีทักษะการอ่าน'],['สนองนโยบายของสำนักงานเขตพื้นที่','นโยบายที่ 8 พัฒนาคุณภาพผู้เรียน ผ่านกระบวนการเรียนการสอนที่เน้นผู้เรียนมีส่วนร่วมและปฏิสัมพันธ์กับกิจกรรมการเรียนรู้ที่ผ่านการปฏิบัติที่หลากหลายรูปแบบ (Active Learning)'],['ฝ่ายผู้รับผิดชอบ','ฝ่ายพัฒนาผู้เรียน'],['ผู้รับผิดชอบโครงการ','ครูรายงาน']]){
+  if(label==='ชื่อผู้อำนวยการ'){await dialog.getByLabel(label,{exact:true}).fill(value);await dialog.getByLabel(label,{exact:true}).press('Tab');continue;}
   await dialog.getByRole('combobox',{name:label,exact:true}).fill(value);
   await dialog.getByRole('combobox',{name:label,exact:true}).press('Tab');
+  if(label==='ตำแหน่งผู้รายงาน'){await expect(dialog.getByRole('combobox',{name:label,exact:true})).toHaveValue(value);await expect(dialog.getByLabel(`ค่าที่เลือก ${label}`,{exact:true})).toHaveCount(0);continue;}
   await expect(dialog.getByRole('combobox',{name:label,exact:true})).toHaveValue('');
   await expect(dialog.getByLabel(`ค่าที่เลือก ${label}`,{exact:true})).toContainText(value);
  }
+ const positionChoice=dialog.getByRole('combobox',{name:'ตำแหน่งผู้รายงาน',exact:true});
+ await positionChoice.fill('ครูชำนาญการพิเศษ');await positionChoice.press('Tab');
+ await expect(positionChoice).toHaveValue('ครูชำนาญการพิเศษ');
+ await positionChoice.fill('ครูชำนาญการ');await positionChoice.press('Tab');
+ await expect(positionChoice).toHaveValue('ครูชำนาญการ');
+ await expect(dialog.getByLabel('ค่าที่เลือก ตำแหน่งผู้รายงาน',{exact:true})).toHaveCount(0);
  const strategy=dialog.getByRole('combobox',{name:'สนองยุทธศาสตร์ชาติที่',exact:true});
  await strategy.click();
  await dialog.getByRole('button',{name:'เพิ่มค่าใหม่ สนองยุทธศาสตร์ชาติที่',exact:true}).click();
@@ -140,9 +165,9 @@ try{
  await expect(dialog.getByRole('alert')).toContainText('0–100');expect(writes).toBe(0);
  await dialog.getByLabel('บรรลุเป้าหมาย (%) กิจกรรมอ่านหนังสือ',{exact:true}).fill('');
  await dialog.getByRole('button',{name:'บันทึกรายงาน',exact:true}).click();
- await expect(dialog.getByRole('status')).toContainText('บันทึกรายงานแล้ว');expect(writes).toBe(1);expect(project.expenses[0].amount).toBe(1250);
+ await expect.poll(()=>writes).toBe(1);await expect(dialog.getByText('บันทึกรายงานแล้ว',{exact:true})).toHaveCount(0);await expect(dialog.getByText('มีข้อมูลที่ยังไม่ได้บันทึก',{exact:true})).toHaveCount(0);expect(project.expenses[0].amount).toBe(1250);
  expect(project.owner).toBe('ครูทดสอบ');expect(project.department).toBe('วิชาการ');
- await dialog.getByRole('button',{name:'ปิดรายงานโครงการ'}).click();
+ await dialog.getByRole('button',{name:'กลับหน้าโครงการ'}).click();
  await page.getByRole('button',{name:'รายงานโครงการ',exact:true}).click();
  await expect(dialog.getByLabel('1. วัตถุประสงค์',{exact:true})).toHaveValue('เพื่อพัฒนาทักษะการอ่านของนักเรียน');
  await expect(dialog.getByRole('checkbox',{name:'ดำเนินการแล้วเสร็จ',exact:true})).toBeChecked();
@@ -154,7 +179,8 @@ try{
  await expect(dialog.getByRole('checkbox',{name:'คะแนน 1.1 ระดับ 3',exact:true})).toBeChecked();
  await expect(dialog.getByRole('checkbox',{name:'คะแนน 1.2 ระดับ 0',exact:true})).toBeChecked();
  await expect(dialog.getByLabel('ข้อเสนอแนะ 1.1',{exact:true})).toHaveValue('กำหนดตัวชี้วัดให้ชัดเจน');
- await expect(dialog.getByLabel('ค่าที่เลือก ชื่อผู้อำนวยการ',{exact:true})).toContainText('นายผู้อำนวยการ ทดสอบ');
+ await expect(dialog.getByLabel('ชื่อผู้อำนวยการ',{exact:true})).toHaveValue('นายผู้อำนวยการ ทดสอบ');
+ await expect(dialog.getByRole('combobox',{name:'ชื่อผู้อำนวยการ',exact:true})).toHaveCount(0);
  await expect(dialog.getByLabel('ค่าที่เลือก สนองยุทธศาสตร์ชาติที่',{exact:true})).toContainText('เลือกแล้ว 2 รายการ');
  await expect(dialog.getByLabel('ค่าที่เลือก สนองยุทธศาสตร์ชาติที่',{exact:true})).toContainText('ยุทธศาสตร์ใหม่ที่ยังไม่บันทึกรายงาน');
  await dialog.getByRole('combobox',{name:'ผู้รับผิดชอบโครงการ',exact:true}).fill('ครูทดสอบ');
@@ -167,6 +193,8 @@ try{
  const reportText=await page.evaluate(xml=>{const ns='http://schemas.openxmlformats.org/wordprocessingml/2006/main';const doc=new DOMParser().parseFromString(xml,'application/xml');for(const symbol of Array.from(doc.getElementsByTagNameNS(ns,'sym'))){const code=symbol.getAttributeNS(ns,'char');if(symbol.getAttributeNS(ns,'font')==='Wingdings 2')symbol.replaceWith(doc.createTextNode(code==='F052'?'☑':'☐'));else if(symbol.getAttributeNS(ns,'font')==='Wingdings'&&code==='F0FC')symbol.replaceWith(doc.createTextNode('☑'));}return doc.documentElement.textContent;},xml);
  const activityCells=await page.evaluate(xml=>{const ns='http://schemas.openxmlformats.org/wordprocessingml/2006/main';const doc=new DOMParser().parseFromString(xml,'application/xml');const row=Array.from(doc.getElementsByTagNameNS(ns,'tr')).find(row=>row.textContent?.includes('กิจกรรมอ่านหนังสือ'));return Array.from(row.children).filter(cell=>cell.localName==='tc').map(cell=>cell.textContent);},xml);
  expect(activityCells[4]).toBe('0');
+ const activityRowRules=await page.evaluate(xml=>{const ns='http://schemas.openxmlformats.org/wordprocessingml/2006/main';const doc=new DOMParser().parseFromString(xml,'application/xml');const table=Array.from(doc.getElementsByTagNameNS(ns,'tbl')).find(table=>table.textContent?.includes('กิจกรรมหลัก/ย่อย'));return Array.from(table.children).filter(node=>node.localName==='tr').slice(2).map(row=>({cantSplit:row.getElementsByTagNameNS(ns,'cantSplit').length,emptyParagraphs:Array.from(row.getElementsByTagNameNS(ns,'p')).filter(p=>!p.textContent).length}));},xml);
+ for(const row of activityRowRules)expect(row.cantSplit).toBe(1);
  const memo=await page.evaluate(xml=>{const ns='http://schemas.openxmlformats.org/wordprocessingml/2006/main';const doc=new DOMParser().parseFromString(xml,'application/xml');const p=Array.from(doc.getElementsByTagNameNS(ns,'p')).find(p=>p.textContent?.startsWith('ด้วยข้าพเจ้า '));return {text:p?.textContent,alignment:p?.getElementsByTagNameNS(ns,'jc')[0]?.getAttributeNS(ns,'val')};},xml);
  expect(memo.alignment).toBe('thaiDistribute');
  expect(memo.text).toContain('ได้จัดดำเนินกิจกรรมเสร็จสิ้นเรียบร้อยแล้ว จึงเสนอรายงานผลการปฏิบัติกิจกรรมตามแบบรายงานที่แนบมาด้วยนี้');
@@ -191,7 +219,9 @@ try{
  const headerDotted=await page.evaluate(xml=>{const ns='http://schemas.openxmlformats.org/wordprocessingml/2006/main';const doc=new DOMParser().parseFromString(xml,'application/xml');return Array.from(doc.getElementsByTagNameNS(ns,'p')).filter(p=>/^(ส่วนราชการ|ที่|เรื่อง)/.test(p.textContent||'')).some(p=>Array.from(p.getElementsByTagNameNS(ns,'u')).some(u=>u.getAttributeNS(ns,'val')==='dotted'));},xml);
  expect(headerDotted).toBe(false);
  const underData=await page.evaluate(xml=>{const ns='http://schemas.openxmlformats.org/wordprocessingml/2006/main';const doc=new DOMParser().parseFromString(xml,'application/xml');return Array.from(doc.getElementsByTagNameNS(ns,'tbl')).slice(1,4).flatMap(table=>Array.from(table.getElementsByTagNameNS(ns,'p'))).filter(p=>/^\.+$/.test(p.textContent||'')).length;},xml);
- expect(underData).toBe(4);
+ expect(underData).toBe(0);
+ const dottedFields=await page.evaluate(xml=>{const ns='http://schemas.openxmlformats.org/wordprocessingml/2006/main';const doc=new DOMParser().parseFromString(xml,'application/xml');return Array.from(doc.getElementsByTagNameNS(ns,'tbl')).slice(1,4).flatMap(table=>Array.from(table.getElementsByTagNameNS(ns,'u'))).filter(u=>u.getAttributeNS(ns,'val')==='dotted').length;},xml);
+ expect(dottedFields).toBe(4);
  expect(xml).toContain('..................');
  for(const value of ['โรงเรียนทดสอบ','ครูรายงาน','ฝ่ายพัฒนาผู้เรียน','ครูชำนาญการ','นายผู้อำนวยการ ทดสอบ','ผู้เรียนมีทักษะการอ่าน','พัฒนาคุณภาพผู้เรียน','ยุทธศาสตร์ที่ 3 พัฒนาศักยภาพคน','โครงการส่งเสริมการเรียนรู้','5,000.00','1,250.00','2,000.00','3,000.00','เพื่อพัฒนาทักษะการอ่าน','☑ ดำเนินการแล้วเสร็จ','☐ กำลังดำเนินการ','☑ ช้ากว่าแผน','☑ ต่ำกว่าแผน','เลื่อนวันจัดกิจกรรมเนื่องจากฝนตก'])expect(reportText).toContain(value);
  for(const value of ['{{','ภาพประกอบการรายงานโครงการ','34,267','7,444','นางสาวรจเรศ'])expect(xml).not.toContain(value);
@@ -217,6 +247,14 @@ try{
  const previewWordDownload=page.waitForEvent('download');
  await previewDialog.getByRole('button',{name:'Word',exact:true}).click();
  expect((await previewWordDownload).suggestedFilename()).toBe('รายงานโครงการส่งเสริมการเรียนรู้.docx');
+ await previewDialog.getByRole('button',{name:'ปิดตัวอย่าง Word'}).click();
+ await expect(page.getByRole('dialog',{name:'รายงานโครงการ',exact:true})).toHaveCount(0);
+ await dialog.screenshot({path:'artifacts/project-report/report-page-desktop.png'});
+ await page.setViewportSize({width:390,height:844});
+ await expect(dialog.getByRole('button',{name:'บันทึกรายงาน',exact:true})).toBeInViewport();
+ await expect(topicNav).toBeInViewport();
+ expect(await dialog.evaluate(element=>element.scrollWidth<=element.clientWidth+1)).toBe(true);
+ await dialog.screenshot({path:'artifacts/project-report/report-page-mobile.png'});
  console.log(`PASS: save/reopen, version guard, expense preservation, validation, Word filename and data; rendered ${count} pages`);
 }finally{await browser.close();await server.close();}
 

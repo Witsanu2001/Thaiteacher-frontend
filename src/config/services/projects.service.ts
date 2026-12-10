@@ -38,6 +38,7 @@ export async function saveProject(user: User, project: SchoolProject, expenses: 
   if(nameError)throw new ProjectInputError(nameError);
   const { version, ...data } = project;
   const sanitizedExpenses = expenses.map((expense) => ({ ...expense, attachment: expense.attachment?.file ? { name: expense.attachment.name, file: expense.attachment.file, contentType: expense.attachment.contentType, size: expense.attachment.size } : undefined }));
+  if(new TextEncoder().encode(JSON.stringify({...data,expenses:sanitizedExpenses})).length>400*1024)throw new ProjectInputError("ข้อมูลโครงการและรูปมีขนาดรวมเกินพื้นที่บันทึก กรุณาลดขนาดหรือจำนวนภาพ");
   const response = await axios.put<StoredProject>(projectsUrl, { id: project.id, data: { ...data, expenses: sanitizedExpenses }, ...(version ? { expectedVersion: version } : {}) }, { headers: await headers(user), params: params(viewAsUid) });
   return { ...data, version: response.data.version };
 }

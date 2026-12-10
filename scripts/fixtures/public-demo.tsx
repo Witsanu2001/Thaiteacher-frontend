@@ -1,0 +1,2 @@
+import {createRoot} from 'react-dom/client';import {MemoryRouter} from 'react-router-dom';import DemoApp from '../../src/features/auth/DemoApp';import LegalCenter from '../../src/shared/components/LegalCenter';import '../../src/shared/index.css';
+createRoot(document.getElementById('root')!).render(<MemoryRouter initialEntries={['/finance/projects']}><DemoApp onLogin={()=>{document.body.dataset.login='requested';}}/><LegalCenter/></MemoryRouter>);
