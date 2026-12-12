@@ -3,7 +3,7 @@ import type { User } from "firebase/auth";
 
 const API_URL = import.meta.env.VITE_API_URL ?? "";
 
-export type UserPlan = "trial" | "paid" | "lifetime";
+export type UserPlan = "free" | "trial" | "paid" | "lifetime";
 
 export interface UserProfile {
   aiPaidUntil?: string | null;
@@ -13,7 +13,7 @@ export interface UserProfile {
   monthlyPriceSatang?: number;
   billingMode?: "school" | "personal" | "individual" | "sponsored";
   accessGranted?: boolean;
-  accessPlan?: "trial" | "paid" | "lifetime" | "expired";
+  accessPlan?: "free" | "trial" | "paid" | "lifetime" | "expired";
   accessPaidUntil?: string | null;
   displayName: string;
   email: string;

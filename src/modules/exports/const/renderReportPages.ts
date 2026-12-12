@@ -20,9 +20,9 @@ export function originalReportLayout(school: string, date: string, config: Expor
   const signature = (value: string): ReportBlock => ({ ...text(value, "center"), type: "signature" });
   const row = (...blocks: (ReportBlock | null)[]) => ({ id: `original-row-${id++}`, columns: blocks.length as 1 | 2 | 3, blocks });
   const name = (value: string) => `(${value.trim() || "............................................."})`;
-  const titleDate: ReportBlock = { id: "original-date", type: "date", align: "center", fontSize: 12, text: "ประจำวันที่ {วัน} เดือน {เดือน} พ.ศ. {ปี}" };
+  const titleDate: ReportBlock = { id: "original-date", type: "date", align: "left", fontSize: 12, text: "ประจำวันที่ {วัน} เดือน {เดือน} พ.ศ. {ปี}" };
   return { pages: [{ id: "original-page", rows: [
-    row(text(config.schoolDisplayName.trim() || school, "center", true, 12)),
+    row(text(config.schoolDisplayName.trim() || school, "left", true, 12)),
     row(text(config.reportTitle, "center", true, 12)),
     row(titleDate), row(null),
     row({ id: "original-table", type: "table", tableFontSize: config.tableFontSize === "compact" ? 10 : config.tableFontSize === "large" ? 12 : 11, tableHeaderFontSize: 10, tableHeaderColor: config.shadeHeader ? "gray" : "white" }),

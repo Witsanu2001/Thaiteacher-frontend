@@ -75,7 +75,7 @@ type MenuProps = {
   onClose: () => void;
   displayName: string;
   accessLabel: string;
-  accessState: "trial" | "paid" | "lifetime" | "expired";
+  accessState: "free" | "trial" | "paid" | "lifetime" | "expired";
   onSignOut: () => void;
   isSupperAdmin: boolean;
   viewingUserName?: string | null;
@@ -153,7 +153,7 @@ function Menu({
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-40 print:hidden flex w-64 md:w-20 min-[87.5rem]:w-64 flex-col border-r border-blue-100 bg-gradient-to-b from-white via-white to-blue-50 px-4 md:px-3 min-[87.5rem]:px-4 py-5 shadow-xl shadow-slate-900/5 transition-transform duration-300 dark:border-slate-800 dark:from-slate-900 dark:via-slate-900 dark:to-slate-950 md:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 print:hidden flex w-64 md:w-20 min-[87.5rem]:w-64 flex-col border-r border-blue-100 bg-white dark:bg-slate-900 bg-gradient-to-b from-white via-white to-blue-50 px-4 md:px-3 min-[87.5rem]:px-4 py-5 shadow-xl shadow-slate-900/5 transition-transform duration-300 dark:border-slate-800 dark:from-slate-900 dark:via-slate-900 dark:to-slate-950 md:translate-x-0 ${
           mobileOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >

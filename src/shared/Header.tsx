@@ -1,6 +1,5 @@
 import ModalPortal from "./components/ModalPortal";
 import { useFeedbackState } from "./funtion/useFeedbackState";
-import { useTrialDays } from "./funtion/useTrialDays";
 import { useNavigate } from "react-router-dom";
 import { useBillingPrice, useFinanceReadOnly } from "./FinanceAccess";
 import { useEffect, useId, useRef, useState } from "react";
@@ -54,7 +53,6 @@ export default function Header({
   onLogin,
   aiAllowed = false,
 }: HeaderProps) {
-  const trialDays = useTrialDays();
   const readOnly = useFinanceReadOnly();
   const billingPrice = useBillingPrice();
   const navigate = useNavigate();
@@ -128,14 +126,14 @@ export default function Header({
             <PageTitle active={active} subtitle={subtitle} />
           {!demo ? <button type="button" data-tour="fiscal-year" aria-label="ข้อมูลโรงเรียนและปีงบประมาณ" aria-expanded={contextOpen} aria-controls={contextId} onClick={() => setContextOpen(value => !value)} className="mt-0.5 inline-flex max-w-full items-center gap-1 text-xs font-medium text-blue-700 dark:text-blue-300 sm:hidden">
               <span className="truncate">ปีงบฯ {fiscalYear}</span><ChevronDown size={13} className="shrink-0" />
-            </button> : <button type="button" onClick={onLogin} className="mt-0.5 text-xs font-semibold text-blue-600 dark:text-blue-300 sm:hidden">ทดลองใช้ {trialDays} วัน</button>}
+            </button> : null}
           </div>
           {!demo ? <button type="button" data-tour="fiscal-year" aria-label="ข้อมูลโรงเรียนและปีงบประมาณ" aria-expanded={contextOpen} aria-controls={contextId} onClick={() => setContextOpen(value => !value)} className="hidden min-w-0 max-w-[280px] items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm transition-colors hover:border-blue-300 hover:bg-blue-50 dark:border-slate-700 dark:bg-slate-800 dark:hover:border-blue-700 dark:hover:bg-slate-700 sm:flex md:max-w-[320px] lg:max-w-[240px] xl:max-w-[320px]">
             <School size={17} className="shrink-0 text-slate-400" />
             <span className="min-w-0 truncate font-medium text-slate-600 dark:text-slate-300" title={schoolName}>{schoolName || "โรงเรียนของคุณ"}</span>
             <span className="shrink-0 border-l border-slate-200 pl-2 font-semibold tabular-nums text-blue-700 dark:border-slate-600 dark:text-blue-300">{fiscalYear}</span>
             <ChevronDown size={15} className="shrink-0 text-slate-400" />
-          </button> : <button type="button" data-tour="fiscal-year" onClick={onLogin} className="hidden shrink-0 rounded-xl bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-700 sm:block">ทดลองใช้ {trialDays} วัน</button>}
+          </button> : <button type="button" data-tour="fiscal-year" onClick={onLogin} className="shrink-0 whitespace-nowrap rounded-xl bg-blue-600 px-2.5 py-2.5 text-xs font-semibold text-white hover:bg-blue-700 sm:px-3 sm:text-sm">เริ่มต้นใช้งาน</button>}
             {readOnly && !demo && (
             <button
               type="button"

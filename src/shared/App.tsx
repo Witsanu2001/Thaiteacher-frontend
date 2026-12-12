@@ -31,7 +31,7 @@ type AppProfile = Pick<
   | "tourCompleted"
   | "aiPaidUntil"
 >;
-type AccessState = "trial" | "paid" | "lifetime" | "expired";
+type AccessState = "free" | "trial" | "paid" | "lifetime" | "expired";
 
 function AppContent({
   profile,

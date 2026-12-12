@@ -21,6 +21,14 @@ jobs:
       DEPLOYMENT_ID: gh-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
     steps:
       - uses: actions/checkout@v4
+      - name: Checkout backend help catalogue
+        uses: actions/checkout@v4
+        with:
+          repository: Witsanu2001/Thaiteacher-backend
+          ref: main
+          path: backend
+          token: ${{ secrets.BACKEND_REPO_READ_TOKEN }}
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

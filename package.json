@@ -18,7 +18,8 @@
     "test:income-expense": "node scripts/verify-income-expense.mjs",
     "test:modals": "node scripts/verify-modal-viewport.mjs",
     "test:cashbook-documents": "node scripts/verify-cashbook-documents.mjs",
-    "deploy:safe": "npm run build && node scripts/deployment-guard.mjs deploy"
+    "deploy:safe": "npm run build && node scripts/deployment-guard.mjs deploy",
+    "dev:local": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-local-backend.ps1 && vite"
   },
   "dependencies": {
     "@docx-editor.dev/core": "2.39.0",

@@ -1,3 +1,4 @@
+import {useExportQuota,ExportQuotaNotice} from "../../../shared/components/ExportQuota";
 import TemplateGallerySkeleton from "./TemplateGallerySkeleton";
 import {DocumentSkeleton} from "../../../shared/components/LoadingSkeleton";
 import {LoadingSkeleton as Loader2} from "../../../shared/components/LoadingSkeleton";
@@ -32,6 +33,7 @@ export default function CashbookDocuments({user,viewAsUid,school,fiscalYear,entr
  user?:User;viewAsUid?:string;school:string;fiscalYear:number;entries:CashbookEntry[];period:string;balances?:ReadonlyMap<string,number>;categories?:string[];getBalances?:(category:string)=>ReadonlyMap<string,number>;aiAllowed?:boolean;demo?:boolean;initialPanel:"template"|"export";onDismiss:()=>void;
 }){
  const readOnly=useFinanceReadOnly();
+ const quota=useExportQuota();
  const [sortOrder,setSortOrder]=useState<"newest"|"oldest">("newest");
  const [dateMode,setDateMode]=useState<DocumentDateMode>("all");
  const fiscalStart=`${fiscalYear-544}-10-01`, fiscalEnd=`${fiscalYear-543}-09-30`;
@@ -213,7 +215,7 @@ export default function CashbookDocuments({user,viewAsUid,school,fiscalYear,entr
   }catch(cause){reportError(cause instanceof Error?cause.message:"เปิด Preview ไม่สำเร็จ");}
   finally{action.current=false;setBusy(false);}
  }
- return <>
+ return <><ExportQuotaNotice kinds={["cashbook"]}/> 
   {panel&&<div className="min-w-0">
    <section aria-labelledby="cashbook-documents-title" className="flex w-full min-w-0 flex-col rounded-2xl border border-slate-200 bg-white text-slate-800 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
     <header className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200 p-4 dark:border-slate-700">
@@ -283,7 +285,7 @@ export default function CashbookDocuments({user,viewAsUid,school,fiscalYear,entr
     </TemplateColumns>
    </section>
   </div>}
-  {preview&&<Suspense fallback={<DocumentSkeleton label="กำลังเปิด Preview…"/>}><Preview onExport={preview.template?undefined:async(format,bytes)=>{
+  {preview&&<Suspense fallback={<DocumentSkeleton label="กำลังเปิด Preview…"/>}><Preview quotaKinds={["cashbook"]} beforeExport={format=>quota.consume("cashbook",format)} onExport={preview.template?undefined:async(format,bytes)=>{
     if(!user)return;
     const {archiveCashbookExport}=await import("../../exports/const/cashbookExportArchive");
     const result=await archiveCashbookExport({user,viewAsUid,school,date:preview.archiveDate||"",period:preview.archivePeriod||period,name:preview.name,format,bytes});

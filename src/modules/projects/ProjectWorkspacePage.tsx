@@ -1,3 +1,4 @@
+import {useExportQuota} from "../../shared/components/ExportQuota";
 /* eslint-disable react-hooks/set-state-in-effect */
 import {
   expenseTypes,
@@ -144,6 +145,7 @@ function updateDemoExpense(previous?: PreviewExpense, next?: PreviewExpense) {
 }
 
 export default function ProjectWorkspacePage() {
+  const quota=useExportQuota();
   const readOnly = useFinanceReadOnly();
   const [sourceParams, setSourceParams] = useSearchParams();
   const sourceDate = sourceParams.get("sourceDate") || "";
@@ -399,7 +401,7 @@ export default function ProjectWorkspacePage() {
   ) => {
     if (demo) return project;
     if (!user) throw new Error("not_signed_in");
-    return saveProject(user, project, projectExpenses, viewAsUid);
+    try{const saved=await saveProject(user, project, projectExpenses, viewAsUid);void quota.refresh();return saved;}catch(error){if(axios.isAxiosError(error)&&error.response?.data?.error==="free_project_department_limit")throw new Error("แพ็กเกจฟรีบันทึกโครงการได้เพียง 1 ฝ่าย กรุณาอัปเกรดเพื่อใช้หลายฝ่าย");throw error;}
   };
   const openEditor = (project?: SchoolProject) => {
     if (readOnly) return;
@@ -477,6 +479,7 @@ export default function ProjectWorkspacePage() {
   const saveDraft = async () => {
     if (readOnly) return;
     if (!draft) return;
+    if(quota.free&&(!draft.department.trim()||quota.status?.department&&draft.department.trim()!==quota.status.department)){setError(`แพ็กเกจฟรีบันทึกโครงการได้ 1 ฝ่าย${quota.status?.department?`: ${quota.status.department}`:" กรุณาระบุฝ่าย"}`);return;}
     const nameError = projectNameError(draft.name);
     if (nameError) {
       setError(nameError);
@@ -922,6 +925,7 @@ export default function ProjectWorkspacePage() {
 
   return (
     <div className="space-y-5 text-slate-900 dark:text-slate-100">
+      {quota.free&&<p className="text-sm text-slate-500 dark:text-slate-400">แพ็กเกจฟรี · บันทึกโครงการได้ 1 ฝ่าย{quota.status?.department?` · ฝ่ายที่ใช้: ${quota.status.department}`:""} · รายงาน PDF/พิมพ์ อย่างละ 1 ครั้งต่อเดือน · Word สำหรับแพ็กเกจเสียเงิน <a href="/billing" className="text-blue-600 underline">สนับสนุนค่ากาแฟ</a></p>}
       {error && (
         <p
           role="alert"

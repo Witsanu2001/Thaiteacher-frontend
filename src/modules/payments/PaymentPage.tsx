@@ -50,7 +50,7 @@ type Props = {
   user: User;
   profile: { displayName: string; email: string; schoolName: string };
   accessLabel: string;
-  accessState: "trial" | "paid" | "lifetime" | "expired";
+  accessState: "free" | "trial" | "paid" | "lifetime" | "expired";
   onBack?: () => void;
   onSignOut: () => void;
   onRefreshAccess: () => Promise<void>;
@@ -276,6 +276,15 @@ export default function PaymentPage({
         </div>
       </header>
       <main className="app-page space-y-5">
+        <section className="rounded-2xl border border-amber-200 bg-amber-50 p-5 dark:border-amber-900 dark:bg-amber-950/30 sm:p-6">
+          <h2 className="text-lg font-bold text-amber-950 dark:text-amber-100">☕ กาแฟหนึ่งแก้ว เติมพลังให้เราพัฒนาต่อ</h2>
+          <div className="mt-3 space-y-3 text-sm leading-relaxed text-slate-700 dark:text-slate-200">
+            <p>ThaiTeacher ตั้งใจพัฒนาระบบเพื่อช่วยลดภาระงานคุณครู และเปิดให้ใช้งานฟีเจอร์พื้นฐานฟรีตลอดชีพ</p>
+            <p>หากระบบของเราช่วยให้การทำงานของคุณครูง่ายขึ้น สามารถร่วมสนับสนุนค่ากาแฟ ค่าดูแลเซิร์ฟเวอร์ และการพัฒนาฟีเจอร์ใหม่ ๆ ได้ตามความสมัครใจ</p>
+            <p className="font-semibold text-emerald-700 dark:text-emerald-300">ไม่สนับสนุนก็ยังใช้งานฟรีได้ตามปกติ 💚</p>
+            <p>ขอบคุณที่เป็นส่วนหนึ่งของ ThaiTeacher</p>
+          </div>
+        </section>
         <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-100 bg-blue-50 px-4 py-3 dark:border-blue-900 dark:bg-blue-950/40">
           <div className="min-w-0">
             <p className="truncate font-semibold">{profile.schoolName}</p>

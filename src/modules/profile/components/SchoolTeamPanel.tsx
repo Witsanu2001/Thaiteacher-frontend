@@ -1,3 +1,4 @@
+import {useExportQuota} from "../../../shared/components/ExportQuota";
 import {ListSkeleton} from "../../../shared/components/LoadingSkeleton";
 import { useLocation } from "react-router-dom";
 import { useFeedbackState } from "../../../shared/funtion/useFeedbackState";
@@ -26,6 +27,7 @@ export default function SchoolTeamPanel({
   user: User;
   onProfileSaved?: (profile: UserProfile) => void;
 }) {
+  const {free}=useExportQuota();
   const [team, setTeam] = useState<SchoolTeam | null>(null);
   const [showShareExample,setShowShareExample]=useState(false);
   useEffect(()=>{
@@ -231,7 +233,8 @@ export default function SchoolTeamPanel({
                       บัญชีของสมาชิกและข้อมูลการเงินโรงเรียนจะไม่ถูกลบ
                       หากต้องการกลับเข้าทีมต้องรับคำเชิญใหม่
                     </p>
-                    <div className="flex flex-wrap gap-2">
+                    {free&&<p className="text-sm text-amber-600">แพ็กเกจฟรีเชิญสมาชิกไม่ได้ กรุณาอัปเกรดแพ็กเกจ</p>}
+                  <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
                         disabled={busy}
@@ -357,7 +360,7 @@ export default function SchoolTeamPanel({
                   event.preventDefault();
                   void run(async () => {
                     if (
-                      !selectedMode ||
+                      free || !selectedMode ||
                       !policyReady ||
                       !team.schoolPaymentMode
                     )
@@ -405,7 +408,7 @@ export default function SchoolTeamPanel({
                       type="submit"
                       className={`${button} shrink-0 whitespace-nowrap`}
                       disabled={
-                        busy ||
+                        free || busy ||
                         !team.schoolPaymentMode ||
                         !selectedMode ||
                         !policyReady ||

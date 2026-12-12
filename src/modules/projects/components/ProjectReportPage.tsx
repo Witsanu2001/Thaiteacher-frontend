@@ -1,3 +1,4 @@
+import {useExportQuota,projectQuotaKind,ExportQuotaNotice} from "../../../shared/components/ExportQuota";
 import ActivityPhotoFields from "./ActivityPhotoFields";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowLeft, Download, Eye, Save } from "lucide-react";
@@ -50,6 +51,7 @@ export default function ProjectReportPage({
   onSave: (details: ProjectReportDetails) => Promise<void>;
   onClose: () => void;
 }) {
+  const quota=useExportQuota();
   const [details, setDetails] = useState<ProjectReportDetails>(() => {
     let remembered:string|null=null;
     try{remembered=scopedStorage.getItem(provinceStorageKey);}catch{/* Storage may be unavailable. */}
@@ -144,6 +146,7 @@ export default function ProjectReportPage({
         setPreview(bytes);
         return;
       }
+      await quota.consume("projectWord");
       const url = URL.createObjectURL(
         new Blob([new Uint8Array(bytes).buffer], {
           type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -182,6 +185,7 @@ export default function ProjectReportPage({
               <button type="button" className={button} disabled={busy||photosBusy} onClick={()=>void perform("preview")}><Eye size={17}/>ดูตัวอย่าง</button>
               <button type="button" className={`${button} bg-blue-600 text-white`} disabled={busy||photosBusy} onClick={()=>void perform("download")}><Download size={17}/>{busy?"กำลังเตรียม…":"ดาวน์โหลด Word"}</button>
             </div>
+            <div className="w-full"><ExportQuotaNotice kinds={["projectWord","projectPDF","projectPrint"]}/></div>
             {error&&<p role="alert" className="w-full text-sm text-red-600 dark:text-red-400">{error}</p>}
             {dirty&&<p className="w-full text-xs text-amber-700 dark:text-amber-300">มีข้อมูลที่ยังไม่ได้บันทึก</p>}
           </header>
@@ -456,7 +460,7 @@ export default function ProjectReportPage({
         </section>
       {preview && (
         <Suspense fallback={<DocumentSkeleton label="กำลังเปิดรายงาน…" />}>
-          <Preview
+          <Preview quotaKinds={["projectWord","projectPDF","projectPrint"]} beforeExport={format=>quota.consume(projectQuotaKind(format),format)}
             bytes={preview}
             name={projectReportFileName(project.name)}
             readOnly={false}

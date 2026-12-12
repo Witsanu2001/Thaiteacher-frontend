@@ -1,3 +1,4 @@
+import {ExportQuotaProvider} from "../../shared/components/ExportQuota";
 import PageSkeleton from "../../shared/components/LoadingSkeleton";
 import {configureReportExportSync} from "../../shared/funtion/reportExportArchive";
 import {createExportHistory} from "../../config/services/export-history.service";
@@ -50,7 +51,7 @@ type Profile = Omit<UserProfile, "createdAt" | "paidUntil"> & {
   createdAt: Timestamp | null;
   paidUntil?: Timestamp | null;
 };
-const hasWriteAccess = (value: UserProfile) => typeof value.accessGranted === "boolean" ? value.accessGranted : value.role === "supperAdmin" || value.plan === "lifetime" || (value.plan === "paid" && Date.parse(value.paidUntil || "") > Date.now()) || (value.plan === "trial" && Date.parse(value.createdAt || "") + (value.trialDays || 9) * DAY > Date.now());
+const hasWriteAccess = (value: UserProfile) => value.status!=="clearing"&&value.status!=="cleared"&&value.status!=="deleted";
 const visitSessionIds = new Map<string, string>();
 const toProfile = (value: UserProfile): Profile => ({
   ...value,
@@ -147,7 +148,6 @@ async function syncOwnerState(user: User, version: number, readOnly = false, act
   if (active()) replaceScopedSnapshot(user.uid, version, merged);
 }
 
-const DAY = 24 * 60 * 60 * 1000;
 const field =
   "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-slate-900 outline-none transition focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white";
 
@@ -157,7 +157,7 @@ export default function AuthGate({
   children: (
     profile: Profile,
     accessLabel: string,
-    accessState: "trial" | "paid" | "lifetime" | "expired",
+    accessState: "free" | "trial" | "paid" | "lifetime" | "expired",
     onSignOut: () => void,
     user: User,
     onProfileSaved: (profile: UserProfile) => void,
@@ -284,7 +284,7 @@ export default function AuthGate({
         setLoading(false);
       } catch {
         if (requestId === authRequestId) {
-          setError("เข้าสู่ระบบ Google แล้ว แต่โหลดโปรไฟล์จาก users-service ไม่สำเร็จ กรุณาตรวจสอบ service และ Firestore");
+          setError("เข้าสู่ระบบ Google แล้ว แต่โหลดโปรไฟล์จาก users-service ไม่สำเร็จ กรุณาตรวจการเชื่อมต่อ API แล้วลองใหม่");
           setLoading(false);
         }
       }
@@ -427,8 +427,8 @@ export default function AuthGate({
             ยินดีต้อนรับสู่ ThaiTeacher
           </h1>
           <p className="mt-2 text-center text-sm text-slate-500 dark:text-slate-400">
-            เข้าสู่ระบบเพื่อจัดการการเงินของโรงเรียน ทดลองใช้งานฟรี 9
-            วันนับจากครั้งแรกที่เข้าสู่ระบบ
+            เข้าสู่ระบบเพื่อใช้แพ็กเกจฟรี จัดการการเงินและโครงการของโรงเรียน
+            พร้อมโควตาส่งออกเอกสารรายเดือน
           </p>
           {error && (
             <p
@@ -503,36 +503,13 @@ export default function AuthGate({
       </main>
     );
 
-  const trialEnd = (profile.createdAt?.toMillis() ?? NaN) + (profile.trialDays || 9) * DAY;
   const paidEnd = profile.paidUntil?.toMillis() || 0;
-  const plan = profile.plan || (profile.paidUntil ? "paid" : "trial");
-  const trialActive =
-    plan === "trial" && Number.isFinite(trialEnd) && now < trialEnd;
-  const paidActive = plan === "paid" && paidEnd > now;
-  const lifetimeActive = plan === "lifetime";
-  const access = typeof profile.accessGranted === "boolean" ? profile.accessGranted || profile.role === "supperAdmin" :
-    trialActive ||
-    paidActive ||
-    lifetimeActive ||
-    profile.role === "supperAdmin";
-  const daysLeft = Math.max(0, Math.ceil((trialEnd - now) / DAY));
-  const accessState = profile.accessPlan || (lifetimeActive
-    ? "lifetime"
-    : paidActive
-      ? "paid"
-      : trialActive
-        ? "trial"
-        : "expired");
-  const accessLabel = profile.billingMode === "sponsored" ? (access ? "ใช้สิทธิ์แพ็กเกจของบัญชีหลัก" : "บัญชีหลักยังไม่มีแพ็กเกจที่ใช้งานได้") : profile.billingMode === "individual" && !access ? "แพ็กเกจจ่ายเองยังไม่พร้อมใช้งาน กรุณาชำระหรือต่ออายุ" :
-    accessState === "lifetime"
-      ? "แพ็กเกจฟรีตลอดชีพ"
-      : accessState === "paid"
-        ? `แพ็กเกจชำระเงิน · ถึง ${new Date(paidEnd).toLocaleDateString("th-TH")}`
-        : accessState === "trial"
-          ? `แพ็กเกจทดลองใช้ · เหลือ ${daysLeft} วัน`
-          : plan === "paid"
-            ? "แพ็กเกจชำระเงินหมดอายุ"
-            : "แพ็กเกจทดลองใช้หมดอายุ";
+  const paidActive=profile.plan==="paid"&&paidEnd>now;
+  const lifetimeActive=profile.plan==="lifetime";
+  const resolvedPaid=profile.accessPlan==="paid"||profile.accessPlan==="lifetime";
+  const access=profile.status!=="deleted";
+  const accessState:"free"|"paid"|"lifetime"=resolvedPaid?profile.accessPlan as "paid"|"lifetime":profile.accessPlan?"free":lifetimeActive?"lifetime":paidActive?"paid":"free";
+  const accessLabel=accessState==="lifetime"?"แพ็กเกจตลอดชีพ":accessState==="paid"?`แพ็กเกจชำระเงิน · ถึง ${new Date(paidEnd).toLocaleDateString("th-TH")}`:"แพ็กเกจฟรี";
   const complete = hasRegistration(profile);
 
   if (!complete)
@@ -681,6 +658,7 @@ export default function AuthGate({
       )}
       <BillingPriceContext.Provider value={profile.billingMode === "sponsored" ? 0 : ((profile.monthlyPriceSatang || 9900) / (profile.billingMode === "individual" ? 10 : 1)) / 100}>
       <FinanceReadOnlyContext.Provider value={!access && profile.role !== "supperAdmin"}>
+      <ExportQuotaProvider user={user} free={accessState==="free"}>
       {children(
         profile,
         accessLabel,
@@ -691,6 +669,7 @@ export default function AuthGate({
         user,
         (value) => setProfile(toProfile(value)),
       )}
+      </ExportQuotaProvider>
       </FinanceReadOnlyContext.Provider>
       </BillingPriceContext.Provider>
     </>

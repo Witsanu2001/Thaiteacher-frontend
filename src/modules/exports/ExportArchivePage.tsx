@@ -1,3 +1,4 @@
+import {useExportQuota} from "../../shared/components/ExportQuota";
 import {ListSkeleton} from "../../shared/components/LoadingSkeleton";
 import {listExportHistory,getExportHistory,deleteExportHistory,importLocalExportHistory,type ExportHistorySummary,type ExportHistoryPage} from "../../config/services/export-history.service";
 import { useFinanceReadOnly } from "../../shared/FinanceAccess";
@@ -58,6 +59,7 @@ export default function ExportArchivePage({
   demo: boolean;
   onPreviewCurrent?: () => void;
 }) {
+  const quota=useExportQuota();
   const readOnly = useFinanceReadOnly();
   const [items,setItems]=useState<ExportHistorySummary[]>([]);
   const [selected,setSelected]=useState<ReportExportRecord|null>(null);
@@ -220,7 +222,7 @@ export default function ExportArchivePage({
           </div>
         </nav>}
       </section>
-      {archivedWord&&<Suspense fallback={<ListSkeleton label="กำลังเปิดฉบับส่งออก…"/>}><WordPreview bytes={new Uint8Array(archivedWord.bytes)} name={archivedWord.name} readOnly={readOnly} sourceNote="ฉบับที่เก็บไว้ ณ เวลาส่งออก" onClose={()=>setArchivedWord(undefined)}/></Suspense>}
+      {archivedWord&&<Suspense fallback={<ListSkeleton label="กำลังเปิดฉบับส่งออก…"/>}><WordPreview quotaKinds={["cashbook"]} beforeExport={format=>quota.consume("cashbook",format)} bytes={new Uint8Array(archivedWord.bytes)} name={archivedWord.name} readOnly={readOnly} sourceNote="ฉบับที่เก็บไว้ ณ เวลาส่งออก" onClose={()=>setArchivedWord(undefined)}/></Suspense>}
       {selected &&
         createPortal(
           <DailyReportExport

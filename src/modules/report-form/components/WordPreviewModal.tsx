@@ -1,3 +1,4 @@
+import {ExportQuotaNotice,type ExportQuotaKind} from "../../../shared/components/ExportQuota";
 /* eslint-disable @typescript-eslint/no-unused-expressions */
 import {DocumentSkeleton} from "../../../shared/components/LoadingSkeleton";
 import "@docx-editor.dev/core/styles/editor.css";
@@ -19,7 +20,7 @@ const fonts = customFonts({ sources: [
 import type {AiWordEditorHandle} from "../../gimini-ai/components/AiWordEditor";
 const EditableDocument=lazy(()=>import("../../gimini-ai/components/AiWordEditor"));
 type Page = { image: string; width: number; height: number };
-export default function WordPreviewModal({bytes, name, readOnly, onClose, sourceNote, editable=false, draftKey, onExport}: {bytes: Uint8Array; name: string; readOnly: boolean; onClose: () => void; sourceNote?: string;editable?:boolean;draftKey?:string;onExport?:(format:"PDF"|"Word"|"Print",bytes:Uint8Array)=>void|Promise<void>}) {
+export default function WordPreviewModal({bytes, name, readOnly, onClose, sourceNote, editable=false, draftKey, onExport, beforeExport, quotaKinds}: {bytes: Uint8Array; name: string; readOnly: boolean; onClose: () => void; sourceNote?: string;editable?:boolean;draftKey?:string;quotaKinds?:ExportQuotaKind[];beforeExport?:(format:"PDF"|"Word"|"Print")=>Promise<void>;onExport?:(format:"PDF"|"Word"|"Print",bytes:Uint8Array)=>void|Promise<void>}) {
   const canEdit=editable&&!readOnly;
   const editor=useRef<AiWordEditorHandle>(null);
   const [editorReady,setEditorReady]=useState(false);
@@ -171,11 +172,12 @@ export default function WordPreviewModal({bytes, name, readOnly, onClose, source
     setExporting(true);setError("");
     try{
     const current=await latestBytes();
+    await beforeExport?.("Word");
     const url = URL.createObjectURL(new Blob([new Uint8Array(current)], {type: DOCX_MIME}));
     const anchor = document.createElement("a"); anchor.href = url; anchor.download = docxFileName(name); anchor.click();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
     await recordExport("Word",current);
-    }catch{setError("ดาวน์โหลด Word ที่แก้ไม่สำเร็จ กรุณาลองใหม่");}finally{setExporting(false);}
+    }catch(reason){setError(reason instanceof Error?reason.message:"ดาวน์โหลด Word ที่แก้ไม่สำเร็จ กรุณาลองใหม่");}finally{setExporting(false);}
   };
   const downloadPdf = async () => {
     setExporting(true); setError("");
@@ -189,6 +191,7 @@ export default function WordPreviewModal({bytes, name, readOnly, onClose, source
         if (index) pdf.addPage([width,height], width > height ? "landscape" : "portrait");
         pdf.addImage(page.image,"PNG",0,0,width,height);
       });
+      await beforeExport?.("PDF");
       pdf.save(docxFileName(name).replace(/\.docx$/i,".pdf"));
       await recordExport("PDF",capturedBytes.current);
     } catch (reason) { setError(reason instanceof Error?`บันทึก PDF ไม่สำเร็จ: ${reason.message}`:"บันทึก PDF ไม่สำเร็จ กรุณาลองอีกครั้ง"); }
@@ -200,9 +203,10 @@ export default function WordPreviewModal({bytes, name, readOnly, onClose, source
       if(canEdit)await preparePages();
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
       await Promise.all(Array.from(document.querySelectorAll<HTMLImageElement>("[data-report-print-only] img")).map(image=>image.decode()));
+      await beforeExport?.("Print");
       window.print();
       await recordExport("Print",capturedBytes.current);
-    }catch{setError("เตรียมเอกสารที่แก้สำหรับพิมพ์ไม่สำเร็จ กรุณาลองใหม่");}finally{setExporting(false);}
+    }catch(reason){setError(reason instanceof Error?reason.message:"เตรียมเอกสารที่แก้สำหรับพิมพ์ไม่สำเร็จ กรุณาลองใหม่");}finally{setExporting(false);}
   };
   const closePreview=async()=>{
     if(canEdit&&editorReady){try{await editor.current!.save(true);}catch{setError("เก็บร่างในเครื่องไม่สำเร็จ กรุณาดาวน์โหลด Word ก่อนปิด");return;}}
@@ -219,6 +223,7 @@ export default function WordPreviewModal({bytes, name, readOnly, onClose, source
         <button type="button" className={action} aria-label="ปิดตัวอย่าง Word" onClick={()=>void closePreview()}><X size={18}/></button>
       </div>
     </header>
+    {quotaKinds&&<div className="bg-white px-3 pb-2"><ExportQuotaNotice kinds={quotaKinds}/></div>}
     <div className="min-h-0 flex-1 overflow-auto bg-slate-100 p-4 print:overflow-visible print:p-0">
       {error && <p role="alert" className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-700 print:hidden">{error}</p>}
       {!canEdit && !pages.length && !error && <DocumentSkeleton label="กำลังสร้างตัวอย่างเอกสาร"/>}

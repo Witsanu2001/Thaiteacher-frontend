@@ -1,3 +1,4 @@
+import {useExportQuota,ExportQuotaNotice} from "../../../shared/components/ExportQuota";
 import {DocumentSkeleton} from "../../../shared/components/LoadingSkeleton";
 import {LoadingSkeleton as Loader2} from "../../../shared/components/LoadingSkeleton";
 import ModalPortal from "../../../shared/components/ModalPortal";
@@ -46,6 +47,7 @@ export default function DailyReportExport({
   onClose: () => void;
   archive?: { layout: ReportLayout | null; config: ExportFormConfig };
 }) {
+  const quota=useExportQuota();
   const readOnly = useFinanceReadOnly();
   const excelAllowed = !readOnly || window.location.pathname === "/finance/exports";
   const [pageImages, setPageImages] = useState<ReportPageImage[]>([]);
@@ -164,6 +166,7 @@ export default function DailyReportExport({
       const blob = new Blob([buffer as BlobPart], {
         type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       });
+      await quota.consume("overview");
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
@@ -355,7 +358,8 @@ export default function DailyReportExport({
     const blob = new Blob([buffer as BlobPart], {
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     });
-    const url = URL.createObjectURL(blob);
+    await quota.consume("overview");
+      const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
     link.download = `รายงานเงินคงเหลือ_${date}.xlsx`;
@@ -377,6 +381,7 @@ export default function DailyReportExport({
   };
   const downloadWord = async () => {
     const blob = await buildReportWord({ school: schoolTitle, date, rows, layout, config });
+    await quota.consume("overview","Word");
     downloadBlob(blob, `รายงานเงินคงเหลือ_${date}.docx`);
     remember("Word");
   };
@@ -392,16 +397,16 @@ export default function DailyReportExport({
   };
   const downloadPdf = async () => {
     const pdf = await createPdf();
+    await quota.consume("overview");
     pdf.save(`รายงานเงินคงเหลือ_${date}.pdf`);
     remember("PDF");
   };
-  const printReport = () => {
+  const printReport = async () => {
     if (readOnly) return;
     if (!printReady) return;
-    // Keep print() directly in the tap handler. Safari may reject it after
-    // asynchronous work, and export history updates must not delay this call.
-    window.print();
-    remember("Print");
+    // Authorize this export before opening the browser print dialog.
+    try{await quota.consume("overview");window.print();remember("Print");}catch(error){setExportError(error instanceof Error?error.message:"ตรวจโควตาไม่สำเร็จ");}
+    return;
   };
   const runExport = async (format: "Excel" | "PDF" | "Word") => {
     if (readOnly && (format !== "Excel" || !excelAllowed)) return;
@@ -416,7 +421,7 @@ export default function DailyReportExport({
       console.error(`Export ${format} failed`, error);
       setExportError(error instanceof Error && error.message === "report_page_overflow"
         ? "เนื้อหาเกินหน้ากระดาษ A4 กรุณาลดขนาดตัวอักษรหรือเพิ่มหน้ากระดาษก่อนบันทึก PDF"
-        : `สร้างไฟล์ ${format} ไม่สำเร็จ กรุณาลองอีกครั้ง`);
+        : error instanceof Error?error.message:`สร้างไฟล์ ${format} ไม่สำเร็จ กรุณาลองอีกครั้ง`);
     } finally {
       setExporting(null);
     }
@@ -429,6 +434,7 @@ export default function DailyReportExport({
       aria-modal="true"
       aria-label="ตัวอย่างรายงานก่อนส่งออก"
     >
+      <ExportQuotaNotice kinds={["overview"]}/>
       <style>{reportPrintGeometry(pageImages.map(() => A4_PRINT_PAGE))}</style>
       <div className="mx-auto max-w-[210mm] print:mx-0 print:w-full print:max-w-none">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white p-3 dark:bg-slate-900 print:hidden">

@@ -20,7 +20,8 @@ import AdminHeader from "../../shared/components/AdminHeader";
 const inputClass =
   "mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white";
 const planName: Record<UserPlan, string> = {
-  trial: "ทดลองใช้",
+  free: "ฟรี",
+  trial: "ฟรี (บัญชีเดิม)",
   paid: "ชำระเงิน",
   lifetime: "ฟรีตลอดชีพ",
 };
@@ -54,33 +55,9 @@ function statusOf(profile: UserProfile, now: number) {
       text: "กำลังเคลียร์ข้อมูล",
       color: "bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300",
     };
-  const plan = profile.plan || (profile.paidUntil ? "paid" : "trial");
-  if (plan === "lifetime")
-    return {
-      text: "ฟรีตลอดชีพ",
-      color:
-        "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300",
-    };
-  const until =
-    plan === "paid"
-      ? new Date(profile.paidUntil || "").getTime()
-      : new Date(profile.createdAt || "").getTime() + (profile.trialDays || 9) * 86400000;
-  const days = Math.max(0, Math.ceil((until - now) / 86400000));
-  if (Number.isFinite(until) && until > now)
-    return {
-      text:
-        plan === "paid"
-          ? `ชำระเงิน · เหลือ ${days} วัน`
-          : `ทดลองใช้ · เหลือ ${days} วัน`,
-      color:
-        plan === "paid"
-          ? "bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300"
-          : "bg-sky-50 text-sky-700 dark:bg-sky-950 dark:text-sky-300",
-    };
-  return {
-    text: plan === "paid" ? "แพ็กเกจชำระเงินหมดอายุ" : "ทดลองใช้หมดอายุ",
-    color: "bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300",
-  };
+  const paid=profile.accessPlan==="paid"||!profile.accessPlan&&profile.plan==="paid"&&Date.parse(profile.paidUntil||"")>now;
+  const lifetime=profile.accessPlan==="lifetime"||profile.plan==="lifetime";
+  return {text:lifetime?"ตลอดชีพ":paid?"ชำระเงิน":"แพ็กเกจฟรี",color:paid||lifetime?"bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300":"bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"};
 }
 
 export default function AdminUsersPage({
@@ -161,8 +138,8 @@ export default function AdminUsersPage({
       schoolName: item.schoolName,
       plan:
         item.plan === "inactive"
-          ? "trial"
-          : item.plan || (item.paidUntil ? "paid" : "trial"),
+          ? "free"
+          : item.plan==="trial"?"free":item.plan || (item.paidUntil ? "paid" : "free"),
       paidUntil: item.paidUntil,
     });
     setError("");
@@ -489,7 +466,7 @@ export default function AdminUsersPage({
                     })
                   }
                 >
-                  <option value="trial">{planName.trial}</option>
+                  <option value="free">{planName.free}</option>
                   <option value="paid">{planName.paid}</option>
                   <option value="lifetime">{planName.lifetime}</option>
                 </select>
