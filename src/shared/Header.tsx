@@ -1,12 +1,12 @@
+import {usePublicRegistration} from "./funtion/usePublicRegistration";
 import ModalPortal from "./components/ModalPortal";
 import { useFeedbackState } from "./funtion/useFeedbackState";
 import { useNavigate } from "react-router-dom";
 import { useBillingPrice, useFinanceReadOnly } from "./FinanceAccess";
 import { useEffect, useId, useRef, useState } from "react";
-import { ChevronDown, Menu, Moon, School, Sun, X } from "lucide-react";
+import { ChevronDown, Menu, School, X } from "lucide-react";
 import { firstDayOfFiscalYear } from "../shared/funtion/fiscalYear";
-import NotificationBell from "./components/NotificationBell";
-import AiHeaderButton from "./components/AiHeaderButton";
+import HeaderActions from "./components/HeaderActions";
 
 type HeaderProps = {
   active: string;
@@ -35,7 +35,7 @@ const PageTitle = ({ active, subtitle }: { active: string; subtitle?: string }) 
     >
       {active}
     </h1>
-    {subtitle && <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 sm:text-sm">{subtitle}</p>}
+    {subtitle && <p className={`mt-0.5 text-xs text-slate-500 dark:text-slate-400 sm:text-sm ${active==="โครงการ"?"hidden sm:block":""}`}>{subtitle}</p>}
   </>
 );
 export default function Header({
@@ -53,6 +53,7 @@ export default function Header({
   onLogin,
   aiAllowed = false,
 }: HeaderProps) {
+  const registration=usePublicRegistration(demo);
   const readOnly = useFinanceReadOnly();
   const billingPrice = useBillingPrice();
   const navigate = useNavigate();
@@ -124,16 +125,23 @@ export default function Header({
           </button>
           <div className="min-w-0 flex-1">
             <PageTitle active={active} subtitle={subtitle} />
-          {!demo ? <button type="button" data-tour="fiscal-year" aria-label="ข้อมูลโรงเรียนและปีงบประมาณ" aria-expanded={contextOpen} aria-controls={contextId} onClick={() => setContextOpen(value => !value)} className="mt-0.5 inline-flex max-w-full items-center gap-1 text-xs font-medium text-blue-700 dark:text-blue-300 sm:hidden">
+            {active==="โครงการ"&&!demo&&<div data-project-context className="mt-0.5 flex min-w-0 max-w-full items-center gap-1 text-[11px] min-[375px]:gap-2 min-[375px]:text-xs sm:hidden">
+              {subtitle&&<span className="min-w-0 truncate text-slate-500 dark:text-slate-400">{subtitle} ·</span>}
+              <button type="button" data-tour="fiscal-year" aria-label="ข้อมูลโรงเรียนและปีงบประมาณ" aria-expanded={contextOpen} aria-controls={contextId} onClick={()=>setContextOpen(value=>!value)} className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap font-medium text-blue-700 dark:text-blue-300"><span><span className="hidden min-[375px]:inline">ปีงบฯ </span>{fiscalYear}</span><ChevronDown size={13}/></button>
+            </div>}
+
+          <div className="flex flex-wrap items-center gap-x-2">
+          {!demo&&active!=="โครงการ" ? <button type="button" data-tour="fiscal-year" aria-label="ข้อมูลโรงเรียนและปีงบประมาณ" aria-expanded={contextOpen} aria-controls={contextId} onClick={() => setContextOpen(value => !value)} className="mt-0.5 inline-flex max-w-full items-center gap-1 text-xs font-medium text-blue-700 dark:text-blue-300 sm:hidden">
               <span className="truncate">ปีงบฯ {fiscalYear}</span><ChevronDown size={13} className="shrink-0" />
             </button> : null}
+          </div>
           </div>
           {!demo ? <button type="button" data-tour="fiscal-year" aria-label="ข้อมูลโรงเรียนและปีงบประมาณ" aria-expanded={contextOpen} aria-controls={contextId} onClick={() => setContextOpen(value => !value)} className="hidden min-w-0 max-w-[280px] items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm transition-colors hover:border-blue-300 hover:bg-blue-50 dark:border-slate-700 dark:bg-slate-800 dark:hover:border-blue-700 dark:hover:bg-slate-700 sm:flex md:max-w-[320px] lg:max-w-[240px] xl:max-w-[320px]">
             <School size={17} className="shrink-0 text-slate-400" />
             <span className="min-w-0 truncate font-medium text-slate-600 dark:text-slate-300" title={schoolName}>{schoolName || "โรงเรียนของคุณ"}</span>
             <span className="shrink-0 border-l border-slate-200 pl-2 font-semibold tabular-nums text-blue-700 dark:border-slate-600 dark:text-blue-300">{fiscalYear}</span>
             <ChevronDown size={15} className="shrink-0 text-slate-400" />
-          </button> : <button type="button" data-tour="fiscal-year" onClick={onLogin} className="shrink-0 whitespace-nowrap rounded-xl bg-blue-600 px-2.5 py-2.5 text-xs font-semibold text-white hover:bg-blue-700 sm:px-3 sm:text-sm">เริ่มต้นใช้งาน</button>}
+          </button> : registration?.open?<button type="button" data-tour="fiscal-year" onClick={onLogin} className="shrink-0 whitespace-nowrap rounded-xl bg-blue-600 px-2.5 py-2.5 text-xs font-semibold text-white hover:bg-blue-700 sm:px-3 sm:text-sm">เริ่มต้นใช้งาน</button>:null}
             {readOnly && !demo && (
             <button
               type="button"
@@ -145,13 +153,7 @@ export default function Header({
               <span className="block sm:inline">{billingPrice > 0 ? `${billingPrice.toLocaleString("th-TH", {maximumFractionDigits:2})} บาท / เดือน` : "จากบัญชีหลัก"}</span>
             </button>
           )}
-          <div className="flex shrink-0 items-center gap-0.5 border-l border-slate-200 pl-1 dark:border-slate-700 sm:gap-1 sm:pl-2">
-            {aiAllowed && !demo && <AiHeaderButton to="/finance/gimini-ai" />}
-            <NotificationBell demo={demo} />
-            <button type="button" onClick={onToggleDark} aria-label="เปลี่ยนธีม" title={dark ? "ใช้โหมดสว่าง" : "ใช้โหมดมืด"} className="grid size-10 shrink-0 place-items-center rounded-xl text-slate-600 transition-colors hover:bg-blue-50 hover:text-blue-700 dark:text-slate-200 dark:hover:bg-slate-800">
-              {dark ? <Sun size={20} /> : <Moon size={20} />}
-            </button>
-          </div>
+          <HeaderActions aiAllowed={aiAllowed} demo={demo} dark={dark} onToggleDark={onToggleDark}/>
         </div>
         {contextOpen && !demo && <section id={contextId} role="dialog" aria-label="โรงเรียนและปีงบประมาณ" className="absolute left-3 right-3 top-full z-40 mt-2 rounded-2xl border border-blue-100 bg-white p-4 text-slate-800 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 sm:left-auto sm:right-5 sm:w-80">
           <div className="flex items-start justify-between gap-3">

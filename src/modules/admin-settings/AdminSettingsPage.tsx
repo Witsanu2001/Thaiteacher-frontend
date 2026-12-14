@@ -1,3 +1,4 @@
+import {registrationChanged} from "../../shared/funtion/usePublicRegistration";
 import PageSkeleton from "../../shared/components/LoadingSkeleton";
 import {LoadingSkeleton as Loader2} from "../../shared/components/LoadingSkeleton";
 import { useFeedbackState } from "../../shared/funtion/useFeedbackState";
@@ -7,6 +8,7 @@ import { Clock3,  Save, ShieldCheck } from "lucide-react";
 import {
   getSystemSettings,
   saveSystemSettings,
+  saveRegistrationSettings,
   type SystemSettings,
 } from "../../config/services/system.service";
 import AdminHeader from "../../shared/components/AdminHeader";
@@ -30,12 +32,25 @@ export default function AdminSettingsPage({
     [saving, setSaving] = useState(false),
     [error, setError] = useFeedbackState("error"),
     [success, setSuccess] = useFeedbackState("success");
+  const [registrationSaving,setRegistrationSaving]=useState(false);
+  const [registrationMessage,setRegistrationMessage]=useState("");
+  const toggleRegistration=async(open=settings?.registrationOpen===false)=>{
+    if(!settings||registrationSaving||saving)return;
+    setRegistrationSaving(true);setError("");setSuccess("");
+    try{
+      const updated=await saveRegistrationSettings(user,open,registrationMessage);
+      setSettings(updated);registrationChanged();
+      setSuccess(updated.registrationOpen===false?"ปิดรับสมาชิกใหม่แล้ว บัญชีเดิมยังเข้าสู่ระบบได้":"เปิดรับสมาชิกใหม่แล้ว");
+    }catch{setError("เปลี่ยนการรับสมาชิกไม่สำเร็จ กรุณาลองใหม่");}
+    finally{setRegistrationSaving(false);}
+  };
   useEffect(() => {
     let active = true;
     void getSystemSettings(user)
       .then((value) => {
         if (active) {
           setSettings(value);
+          setRegistrationMessage(value.registrationMessage||"");
           setDays(String(value.trialDays));
           setPrice(String((value.monthlyPriceSatang || 9900) / 100));
         }
@@ -83,6 +98,14 @@ export default function AdminSettingsPage({
         onToggleDark={onToggleDark}
       />
       <main className="app-page">
+        <section className="mb-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+          <div><h2 className="text-lg font-bold">การรับสมาชิกใหม่</h2><p className="mt-1 text-sm text-slate-500 dark:text-slate-400">ปิดรับเฉพาะบัญชีใหม่ บัญชีเดิมยังเข้าสู่ระบบได้ตามปกติ</p></div>
+          <button type="button" role="switch" aria-label="เปิดรับสมาชิกใหม่" aria-checked={settings?.registrationOpen!==false} disabled={!settings||loading||saving||registrationSaving} onClick={()=>void toggleRegistration()} className="flex min-h-11 items-center gap-3 rounded-xl px-3 py-2 disabled:opacity-50">
+            <span className="text-sm font-semibold">{registrationSaving?"กำลังบันทึก…":!settings?"กำลังโหลด…":settings.registrationOpen===false?"ปิดรับสมาชิก":"เปิดรับสมาชิก"}</span>
+            <span aria-hidden="true" className={`flex h-7 w-12 items-center rounded-full p-1 transition-colors ${settings?.registrationOpen===false?"bg-slate-400":"bg-emerald-500"}`}><span className={`size-5 rounded-full bg-white shadow transition-transform ${settings?.registrationOpen===false?"":"translate-x-5"}`}/></span>
+          </button>
+          <div className="w-full"><label className="grid gap-2 text-sm font-medium">เหตุผลหรือข้อความประกาศปิดรับสมัคร<textarea aria-label="ข้อความประกาศปิดรับสมัคร" rows={2} maxLength={500} value={registrationMessage} onChange={event=>setRegistrationMessage(event.target.value)} disabled={!settings||registrationSaving} placeholder="เช่น กำลังปรับปรุงระบบ จะเปิดรับสมัครอีกครั้งเร็ว ๆ นี้" className="rounded-xl border border-slate-300 bg-transparent p-3 dark:border-slate-700"/></label><button type="button" disabled={!settings||registrationSaving||saving||registrationMessage===(settings.registrationMessage||"")} onClick={()=>void toggleRegistration(settings?.registrationOpen!==false)} className="mt-3 rounded-lg border border-blue-300 px-3 py-2 text-sm text-blue-700 disabled:opacity-40 dark:text-blue-300">บันทึกข้อความประกาศ</button></div>
+        </section>
         {loading ? (
           <PageSkeleton label="กำลังโหลดการตั้งค่า"/>
         ) : (
@@ -102,7 +125,7 @@ export default function AdminSettingsPage({
               className="mt-7 space-y-5"
               onSubmit={(event) => {
                 event.preventDefault();
-                if (!saving) void save();
+                if (!saving&&!registrationSaving) void save();
               }}
             >
               <label className="grid max-w-sm gap-2 text-sm font-semibold">
@@ -157,7 +180,7 @@ export default function AdminSettingsPage({
               <button
                 type="submit"
                 disabled={
-                  saving || !settings || (Number(days) === settings.trialDays && Math.round(Number(price)*100) === (settings.monthlyPriceSatang || 9900))
+                  saving || registrationSaving || !settings || (Number(days) === settings.trialDays && Math.round(Number(price)*100) === (settings.monthlyPriceSatang || 9900))
                 }
                 className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 font-semibold text-white hover:bg-blue-700"
               >

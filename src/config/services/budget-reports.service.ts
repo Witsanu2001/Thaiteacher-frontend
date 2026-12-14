@@ -30,7 +30,8 @@ export async function saveBudgetReports(user: User, reports: DailyReport[], view
   for (let offset = 0; offset < reports.length; offset += 50) {
     const chunk = reports.slice(offset, offset + 50).map(report => ({
       date: report.date,
-      rows: report.rows.map(({ name, cash, bank, government, note, level, group }) => ({ name, cash, bank, government, note, level, group })),
+      ...(report.structureOnly?{structureOnly:true}:{}),
+      rows: report.rows.map(({ id, name, cash, bank, government, note, level, group }) => ({ id, name, cash, bank, government, note, level, group })),
       ...(versions.has(report.date) ? { expectedVersion: versions.get(report.date) } : {}),
     }));
     const response = await axios.put<{ versions: Record<string, string>; reports?: DailyReport[] }>(budgetUrl(viewAsUid), { reports: chunk }, { headers: { ...await headers(user), "X-Data-Version": String(activeDataVersion()) } });

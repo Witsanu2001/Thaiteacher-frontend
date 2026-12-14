@@ -1,6 +1,6 @@
 import type {BalanceRow} from "../../../shared/funtion/types";
 export function templateRows(rows:BalanceRow[]):BalanceRow[]{
- return rows.map(row=>({name:row.name.trim(),level:row.level??0,group:!!row.group,cash:0,bank:0,government:0,note:""}));
+ return rows.map(row=>({id:row.id,name:row.name.trim(),level:row.level??0,group:!!row.group,cash:0,bank:0,government:0,note:""}));
 }
 export type TemplateDraftRow=BalanceRow&{sourceIndex?:number};
 export function applyReportTemplate(original:BalanceRow[],draft:TemplateDraftRow[]):BalanceRow[]{

@@ -1,0 +1,6 @@
+.tt-pc-demo { max-width: 390px; margin: 0 auto; box-sizing: border-box; padding: 14px; display: grid; gap: 10px; background: #edf3f9; color: #1e293b; font: inherit; --color-popup: #fff; --color-text: #1e293b; --color-text-secondary: #64748b; --color-border: #dbe4ef; }
+.tt-pc-demo[data-theme='dark'] { background: #080f20; color: #e2e8f0; --color-popup: #111827; --color-text: #e2e8f0; --color-text-secondary: #94a3b8; --color-border: #263248; }
+.tt-pc-demo header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; }
+.tt-pc-demo header button { font: inherit; color: inherit; background: var(--color-popup); border: 1px solid var(--color-border); border-radius: 8px; padding: 8px; cursor: pointer; }
+.tt-pc-demo label, .tt-pc-demo p { font-size: 12px; }
+.tt-pc-demo input[type='range'] { display: block; width: 100%; accent-color: #3b82f6; }

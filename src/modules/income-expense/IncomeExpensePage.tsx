@@ -9,7 +9,7 @@ import { useSearchParams } from "react-router-dom";
 import { useFeedbackState } from "../../shared/funtion/useFeedbackState";
 import { useFinanceReadOnly } from "../../shared/FinanceAccess";
 import { scopedStorage } from "../../shared/funtion/scopedStorage";
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useMemo, useState } from "react";
 import type { User } from "firebase/auth";
 import axios from "axios";
 import {
@@ -25,6 +25,7 @@ import { loadLoanContracts } from "../../config/services/loan-contracts.service"
 import { loanLedgerEntries } from "../loan-contracts/const/loanLedger";
 import type { LoanContract } from "../loan-contracts/const/loanContract";
 import {
+  ChevronDown,
   ArrowDownLeft,
   ArrowUpRight,
   FileText,
@@ -115,6 +116,8 @@ export default function IncomeExpensePage({
   const linkedDate = sourceParams.get("sourceDate") || "";
   const linkedEntry = sourceParams.get("entryId") || "";
   const readOnly = useFinanceReadOnly();
+  const [actionsExpanded,setActionsExpanded]=useState(false);
+  const actionsId=useId();
   const [entries, setEntries] = useState<Entry[]>(() => {
     try {
       const saved = JSON.parse(scopedStorage.getItem(key(school)) || "[]");
@@ -413,6 +416,7 @@ export default function IncomeExpensePage({
       const detail = (event as CustomEvent<{ path: string; title: string }>)
         .detail;
       if (detail?.path !== "/finance/income-expense") return;
+      setActionsExpanded(true);
       setOpen(false);
       if (
         detail.title === "ตัวอย่างรายการ" &&
@@ -684,15 +688,15 @@ export default function IncomeExpensePage({
         </p>
       )}
       <div className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 lg:flex-row lg:items-center sm:p-5">
-        <div className="min-w-0 flex-1">
-          <h2 className="text-lg font-bold sm:text-xl">รายการทั้งหมด</h2>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            {school} · ปีงบประมาณ {fiscalYear}
-          </p>
+        <div className="flex min-w-0 flex-1 items-start justify-between gap-3">
+          <div className="min-w-0"><h2 className="text-lg font-bold sm:text-xl">รายการทั้งหมด</h2>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{school} · ปีงบประมาณ {fiscalYear}</p></div>
+          <button type="button" aria-label={actionsExpanded?'ซ่อนปุ่มจัดการรายรับ–รายจ่าย':'แสดงปุ่มจัดการรายรับ–รายจ่าย'} aria-expanded={actionsExpanded} aria-controls={actionsId} onClick={()=>setActionsExpanded(value=>!value)} className="grid size-10 shrink-0 place-items-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 md:hidden"><ChevronDown size={20} className={actionsExpanded?'rotate-180':''}/></button>
         </div>
         <div
+          id={actionsId}
           data-tour="cashbook-actions"
-          className="flex w-full flex-wrap items-center gap-2 lg:w-auto lg:shrink"
+          className={`${actionsExpanded?"flex":"hidden"} w-full flex-wrap items-center gap-2 md:flex lg:w-auto lg:shrink`}
         >
           <CashbookDocumentActions categories={options} getBalances={documentBalances} balances={balances} onOpen={panel => { const next = new URLSearchParams(sourceParams); next.set("documents", panel); setSourceParams(next); }} user={user} viewAsUid={viewAsUid} school={school} fiscalYear={fiscalYear} entries={documentEntries} period={[dateFilter ? thaiDate(dateFilter) : `ปีงบประมาณ ${fiscalYear}`,categoryLabel,kindFilter === "income" ? "รายรับ" : kindFilter === "expense" ? "รายจ่าย" : "",query ? `ค้นหา: ${query}` : ""].filter(Boolean).join(" · ")} aiAllowed={aiAllowed} demo={demo}/>
           <button
@@ -874,21 +878,21 @@ export default function IncomeExpensePage({
               onChange={(e) =>
                 setKindFilter(e.target.value as typeof kindFilter)
               }
-              className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-900"
+              className="h-10 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-900"
             >
               <option value="all">ทั้งหมด</option>
               <option value="income">รายรับ</option>
               <option value="expense">รายจ่าย</option>
             </select>
-            <div className="col-span-2 flex min-w-0 items-center gap-2 md:col-span-2 xl:col-span-1 [&>div>button]:h-10 [&>div>button]:min-w-0 [&>div>button]:text-sm">
+            <div className="flex min-w-0 items-start gap-2 md:col-span-2 md:items-center xl:col-span-1 [&>div]:w-full md:[&>div]:w-auto [&>div>button]:h-10 [&>div>button]:w-full md:[&>div>button]:w-auto [&>div>button]:min-w-0 [&>div>button]:text-sm">
               <ThaiDatePicker value={dateFilter} onChange={setDateFilter} />
             </div>
-            <div className="col-span-2 flex items-center gap-2 md:col-span-1">
+            <div className="flex min-w-0 flex-col items-stretch gap-2 md:col-span-1 md:flex-row md:items-center">
             <select
               aria-label="เรียงรายการ"
               value={sortOrder}
               onChange={(e) => setSortOrder(e.target.value)}
-              className="h-10 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-900 md:w-32 md:flex-none"
+              className="h-10 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-900 md:w-32 md:flex-none"
             >
               <option value="newest">ล่าสุดก่อน</option>
               <option value="oldest">เก่าก่อน</option>

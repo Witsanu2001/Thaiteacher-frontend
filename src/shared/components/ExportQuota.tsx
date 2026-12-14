@@ -3,7 +3,7 @@ import type {User} from 'firebase/auth';
 import axios from 'axios';
 import {activeDataVersion} from '../funtion/scopedStorage';
 export type ExportQuotaKind='overview'|'cashbook'|'projectWord'|'projectPDF'|'projectPrint';
-export const FREE_EXPORT_LIMITS:Record<ExportQuotaKind,number>={overview:10,cashbook:1,projectWord:0,projectPDF:1,projectPrint:1};
+export const FREE_EXPORT_LIMITS:Record<ExportQuotaKind,number>={overview:10,cashbook:3,projectWord:0,projectPDF:3,projectPrint:3};
 export type ExportQuotaState={month:string;free:boolean;limits:Record<ExportQuotaKind,number>;used:Partial<Record<ExportQuotaKind,number>>;department:string};
 const endpoint=`${import.meta.env.VITE_API_URL??''}/api/v1/schools/finance/export-quotas`;
 const QuotaContext=createContext<{free:boolean;status?:ExportQuotaState;consume:(kind:ExportQuotaKind,format?:string)=>Promise<void>;refresh:()=>Promise<void>}>({free:false,consume:async()=>{},refresh:async()=>{}});

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { onAuthStateChanged, type User } from "firebase/auth";
 import { Bell, X } from "lucide-react";
+import NotificationDetailModal from "./NotificationDetailModal";
 import { auth, realtimeDb } from "../../config/firebase";
 import { toast } from "../funtion/toastStore";
 import { useFeedbackToast } from "../funtion/useFeedbackState";
@@ -15,6 +16,8 @@ export default function NotificationBell({ demo = false }: { demo?: boolean }) {
   const [user, setUser] = useState<User | null>(() => auth.currentUser);
   const [items, setItems] = useState<AppNotification[]>([]);
   const [open, setOpen] = useState(false);
+  const [selected, setSelected] = useState<AppNotification | null>(null);
+  const closeDetail=useCallback(()=>setSelected(null),[]);
   const [error, setError] = useState(false);
   useFeedbackToast(
     error ? "โหลดการแจ้งเตือนไม่สำเร็จ กรุณาลองใหม่จากกระดิ่ง" : "",
@@ -31,6 +34,8 @@ export default function NotificationBell({ demo = false }: { demo?: boolean }) {
       onAuthStateChanged(auth, (next) => {
         setUser(next);
         setItems([]);
+        setSelected(null);
+        setOpen(false);
         setError(false);
         seenNotifications.current.clear();
         notificationsReady.current = false;
@@ -62,7 +67,7 @@ export default function NotificationBell({ demo = false }: { demo?: boolean }) {
                   a.createdAt > b.createdAt ? a : b,
                 );
                 toast.info(
-                  latest.body,
+                  Array.from(latest.body).slice(0,110).join('')+(Array.from(latest.body).length>110?'…':''),
                   latest.title,
                   `notification:${uid}:${latest.id}`,
                 );
@@ -192,7 +197,7 @@ export default function NotificationBell({ demo = false }: { demo?: boolean }) {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => void read(item)}
+                onClick={() => {setSelected(item);setOpen(false);void read(item);}}
                 className="flex w-full gap-3 px-4 py-3 text-left hover:bg-slate-50 dark:hover:bg-slate-800/70"
               >
                 <span
@@ -201,16 +206,17 @@ export default function NotificationBell({ demo = false }: { demo?: boolean }) {
                 />
                 <span className="min-w-0 flex-1">
                   <span className="flex justify-between gap-2">
-                    <strong className="text-sm text-slate-900 dark:text-white">
+                    <strong className="line-clamp-2 break-words text-sm text-slate-900 dark:text-white">
                       {item.title}
                     </strong>
-                    <span className="text-xs text-slate-400">
+                    <span className="shrink-0 text-xs text-slate-400">
                       {item.category}
                     </span>
                   </span>
-                  <span className="mt-1 block text-xs leading-5 text-slate-500 dark:text-slate-400">
-                    {item.body}
+                  <span className="mt-1 line-clamp-2 break-words text-xs leading-5 text-slate-500 dark:text-slate-400">
+                    {Array.from(item.body).slice(0,110).join('')}{Array.from(item.body).length>110?'…':''}
                   </span>
+                  <span className="mt-1 block text-xs font-medium text-blue-600 dark:text-blue-300">อ่านเพิ่มเติม</span>
                   <time
                     className="mt-1 block text-[11px] text-slate-400"
                     dateTime={item.createdAt}
@@ -226,6 +232,7 @@ export default function NotificationBell({ demo = false }: { demo?: boolean }) {
           </div>
         </section>
       )}
+      {selected&&<NotificationDetailModal item={selected} onClose={closeDetail}/>}
     </div>
   );
 }

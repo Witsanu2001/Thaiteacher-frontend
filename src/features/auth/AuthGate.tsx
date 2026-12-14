@@ -1,12 +1,16 @@
-import {ExportQuotaProvider} from "../../shared/components/ExportQuota";
+import axios from "axios";
+import { ExportQuotaProvider } from "../../shared/components/ExportQuota";
 import PageSkeleton from "../../shared/components/LoadingSkeleton";
-import {configureReportExportSync} from "../../shared/funtion/reportExportArchive";
-import {createExportHistory} from "../../config/services/export-history.service";
+import { configureReportExportSync } from "../../shared/funtion/reportExportArchive";
+import { createExportHistory } from "../../config/services/export-history.service";
 import { useFeedbackState } from "../../shared/funtion/useFeedbackState";
 import { signInWithGoogle } from "./signInWithGoogle";
 import { clearApiReadCache } from "../../shared/funtion/apiRequestCache";
 import BrandLogo from "../../shared/components/BrandLogo";
-import { BillingPriceContext, FinanceReadOnlyContext } from "../../shared/FinanceAccess";
+import {
+  BillingPriceContext,
+  FinanceReadOnlyContext,
+} from "../../shared/FinanceAccess";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
@@ -15,13 +19,14 @@ import {
   signOut,
   type User,
 } from "firebase/auth";
-import { doc, getDocFromServer, onSnapshot, type Timestamp } from "firebase/firestore";
-import SchoolRemovalPopup from "./SchoolRemovalPopup";
 import {
-  ArrowRight,
-  GraduationCap,
-  ShieldCheck,
-} from "lucide-react";
+  doc,
+  getDocFromServer,
+  onSnapshot,
+  type Timestamp,
+} from "firebase/firestore";
+import SchoolRemovalPopup from "./SchoolRemovalPopup";
+import { ArrowRight, ShieldCheck } from "lucide-react";
 import { auth, db } from "../../config/firebase";
 import {
   clearScopedDirty,
@@ -34,7 +39,10 @@ import {
   setStorageUser,
   setViewingUser,
 } from "../../shared/funtion/scopedStorage";
-import { loadAppState, writeAppState } from "../../config/services/app-state.service";
+import {
+  loadAppState,
+  writeAppState,
+} from "../../config/services/app-state.service";
 import {
   acceptLegal,
   getLegalAcceptance,
@@ -51,16 +59,23 @@ type Profile = Omit<UserProfile, "createdAt" | "paidUntil"> & {
   createdAt: Timestamp | null;
   paidUntil?: Timestamp | null;
 };
-const hasWriteAccess = (value: UserProfile) => value.status!=="clearing"&&value.status!=="cleared"&&value.status!=="deleted";
+const hasWriteAccess = (value: UserProfile) =>
+  value.status !== "clearing" &&
+  value.status !== "cleared" &&
+  value.status !== "deleted";
 const visitSessionIds = new Map<string, string>();
 const toProfile = (value: UserProfile): Profile => ({
   ...value,
   createdAt: value.createdAt
     ? ({ toMillis: () => new Date(value.createdAt!).getTime() } as Timestamp)
     : null,
-  paidUntil: (value.accessPaidUntil || value.paidUntil)
-    ? ({ toMillis: () => new Date((value.accessPaidUntil || value.paidUntil)!).getTime() } as Timestamp)
-    : null,
+  paidUntil:
+    value.accessPaidUntil || value.paidUntil
+      ? ({
+          toMillis: () =>
+            new Date((value.accessPaidUntil || value.paidUntil)!).getTime(),
+        } as Timestamp)
+      : null,
 });
 
 const hasRegistration = (
@@ -85,7 +100,8 @@ async function loadProfile(user: User, fresh = false): Promise<UserProfile> {
   if (profile.uid && profile.uid !== user.uid)
     throw new Error("profile_uid_mismatch");
   if (
-    profile.schoolRemovalId || hasRegistration(profile) ||
+    profile.schoolRemovalId ||
+    hasRegistration(profile) ||
     profile.status === "clearing" ||
     profile.status === "cleared"
   )
@@ -110,12 +126,21 @@ async function loadProfile(user: User, fresh = false): Promise<UserProfile> {
   }
 }
 
-async function syncOwnerState(user: User, version: number, readOnly = false, active = () => true) {
+async function syncOwnerState(
+  user: User,
+  version: number,
+  readOnly = false,
+  active = () => true,
+) {
   const remote = await loadAppState(user);
   if (!active()) return;
   if (readOnly) {
-    const localArchives=Object.fromEntries(Object.entries(readScopedSnapshot(user.uid,version)).filter(([key])=>key.startsWith("school-report-exports:")));
-    replaceScopedSnapshot(user.uid, version, {...localArchives,...remote});
+    const localArchives = Object.fromEntries(
+      Object.entries(readScopedSnapshot(user.uid, version)).filter(([key]) =>
+        key.startsWith("school-report-exports:"),
+      ),
+    );
+    replaceScopedSnapshot(user.uid, version, { ...localArchives, ...remote });
     return;
   }
   const local = readScopedSnapshot(user.uid, version);
@@ -130,8 +155,15 @@ async function syncOwnerState(user: User, version: number, readOnly = false, act
       merged[key] = value;
       continue;
     }
-    if (isScopedDirty(user.uid, version, key) && remote[key] !== undefined && remote[key] !== value) {
-      localStorage.setItem(`thaiteacher-conflict-backup:${user.uid}:${version}:${key}:${Date.now()}`, value);
+    if (
+      isScopedDirty(user.uid, version, key) &&
+      remote[key] !== undefined &&
+      remote[key] !== value
+    ) {
+      localStorage.setItem(
+        `thaiteacher-conflict-backup:${user.uid}:${version}:${key}:${Date.now()}`,
+        value,
+      );
       clearScopedDirty(user.uid, version, key);
       continue;
     }
@@ -164,8 +196,11 @@ export default function AuthGate({
   ) => ReactNode;
 }) {
   const [user, setUser] = useState<User | null>(null);
+  const [failedGooglePhoto, setFailedGooglePhoto] = useState<string>();
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [removal, setRemoval] = useState<{ id: string; school: string } | null>(null);
+  const [removal, setRemoval] = useState<{ id: string; school: string } | null>(
+    null,
+  );
   const removalRef = useRef(false);
   const location = useLocation();
   const navigate = useNavigate();
@@ -173,9 +208,11 @@ export default function AuthGate({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useFeedbackState("error");
   const [missingAdminClaim, setMissingAdminClaim] = useState(false);
-  const [requiredLegalVersion,setRequiredLegalVersion]=useState("");
-  const legalDocument=legalDocumentsForVersion(requiredLegalVersion);
-  const termsSections=legalDocument?.termsSections||[],privacySections=legalDocument?.privacySections||[],termsIntroduction=legalDocument?.termsIntroduction||"";
+  const [requiredLegalVersion, setRequiredLegalVersion] = useState("");
+  const legalDocument = legalDocumentsForVersion(requiredLegalVersion);
+  const termsSections = legalDocument?.termsSections || [],
+    privacySections = legalDocument?.privacySections || [],
+    termsIntroduction = legalDocument?.termsIntroduction || "";
   const [legalAccepted, setLegalAccepted] = useState<boolean | null>(null);
   const [legalError, setLegalError] = useFeedbackState("error");
   const [acceptTermsChecked, setAcceptTermsChecked] = useState(false);
@@ -197,7 +234,9 @@ export default function AuthGate({
   useEffect(() => {
     void getRedirectResult(auth).catch((authError) => {
       console.error("Google redirect sign-in failed", authError);
-      setError("เข้าสู่ระบบด้วย Google ไม่สำเร็จ กรุณาลองอีกครั้ง หากยังไม่สำเร็จให้เปิดเว็บใน Safari โดยตรง");
+      setError(
+        "เข้าสู่ระบบด้วย Google ไม่สำเร็จ กรุณาลองอีกครั้ง หากยังไม่สำเร็จให้เปิดเว็บใน Safari โดยตรง",
+      );
     });
   }, [setError]);
 
@@ -243,27 +282,53 @@ export default function AuthGate({
             /* The account still uses its verified token role. */
           }
         }
-        if (removalRef.current) { setLoading(false); return; }
-        if (value.schoolRemovalId || value.status === "clearing" || value.status === "cleared")
+        if (removalRef.current) {
+          setLoading(false);
+          return;
+        }
+        if (
+          value.schoolRemovalId ||
+          value.status === "clearing" ||
+          value.status === "cleared"
+        )
           clearStorageForUser(current.uid);
         else {
           setStorageUser(current.uid, value.dataVersion || 0);
           const canWrite = hasWriteAccess(value);
-          configureReportExportSync(!canWrite?null:record=>{const target=activeStorageUser();return createExportHistory(current,record,target&&target!==current.uid?target:undefined);});
-          configureStorageSync(!canWrite ? null : (uid, key, data) =>
-            key.startsWith("school-report-exports:") ||
-            key === "school-finances-v2" ||
-            key.startsWith("school-finances-conflict-backup:")
-              ? Promise.resolve()
-              : writeAppState(
-                  current,
-                  key,
-                  data,
-                  uid === current.uid ? undefined : uid,
-                ),
+          configureReportExportSync(
+            !canWrite
+              ? null
+              : (record) => {
+                  const target = activeStorageUser();
+                  return createExportHistory(
+                    current,
+                    record,
+                    target && target !== current.uid ? target : undefined,
+                  );
+                },
+          );
+          configureStorageSync(
+            !canWrite
+              ? null
+              : (uid, key, data) =>
+                  key.startsWith("school-report-exports:") ||
+                  key === "school-finances-v2" ||
+                  key.startsWith("school-finances-conflict-backup:")
+                    ? Promise.resolve()
+                    : writeAppState(
+                        current,
+                        key,
+                        data,
+                        uid === current.uid ? undefined : uid,
+                      ),
           );
           try {
-            await syncOwnerState(current, value.dataVersion || 0, !canWrite, () => !removalRef.current);
+            await syncOwnerState(
+              current,
+              value.dataVersion || 0,
+              !canWrite,
+              () => !removalRef.current,
+            );
             if (requestId !== authRequestId) return;
           } catch (syncError) {
             console.error("Failed to sync owner state", syncError);
@@ -271,20 +336,25 @@ export default function AuthGate({
         }
         setProfile(toProfile(value));
         if (value.role !== "supperAdmin") {
-          const sessionId = visitSessionIds.get(current.uid) || crypto.randomUUID();
+          const sessionId =
+            visitSessionIds.get(current.uid) || crypto.randomUUID();
           visitSessionIds.set(current.uid, sessionId);
           void recordVisit(current, sessionId).catch(() => undefined);
         }
         setForm({
-          displayName: value.displayName || current.displayName || "",
+          displayName: hasRegistration(value) ? value.displayName : "",
           phone: value.phone || "",
           position: value.position || "",
           schoolName: value.schoolName || "",
         });
         setLoading(false);
-      } catch {
+      } catch (profileError) {
         if (requestId === authRequestId) {
-          setError("เข้าสู่ระบบ Google แล้ว แต่โหลดโปรไฟล์จาก users-service ไม่สำเร็จ กรุณาตรวจการเชื่อมต่อ API แล้วลองใหม่");
+          setError(
+            axios.isAxiosError(profileError)&&profileError.response?.data?.error==="registration_closed"
+              ? "ขณะนี้ปิดรับสมาชิกใหม่ชั่วคราว บัญชีเดิมสามารถเข้าสู่ระบบได้ตามปกติ"
+              : "เข้าสู่ระบบ Google แล้ว แต่โหลดโปรไฟล์จาก users-service ไม่สำเร็จ กรุณาตรวจการเชื่อมต่อ API แล้วลองใหม่",
+          );
           setLoading(false);
         }
       }
@@ -300,23 +370,45 @@ export default function AuthGate({
     let active = true;
     const target = doc(db, "users", user.uid);
     const check = (data: Record<string, unknown> | undefined) => {
-      if (!active || typeof data?.schoolRemovalId !== "string" || !data.schoolRemovalId) return;
+      if (
+        !active ||
+        typeof data?.schoolRemovalId !== "string" ||
+        !data.schoolRemovalId
+      )
+        return;
       removalRef.current = true;
       configureStorageSync(null);
       configureReportExportSync(null);
       setViewingUser(null);
       clearStorageForUser(user.uid);
       clearApiReadCache();
-      setRemoval({ id: data.schoolRemovalId, school: typeof data.schoolRemovedFrom === "string" ? data.schoolRemovedFrom : "" });
+      setRemoval({
+        id: data.schoolRemovalId,
+        school:
+          typeof data.schoolRemovedFrom === "string"
+            ? data.schoolRemovedFrom
+            : "",
+      });
     };
-    const unsubscribe = onSnapshot(target, snapshot => check(snapshot.data()), () => {
-      // A focus check below also retries after a temporary listener failure.
-    });
+    const unsubscribe = onSnapshot(
+      target,
+      (snapshot) => check(snapshot.data()),
+      () => {
+        // A focus check below also retries after a temporary listener failure.
+      },
+    );
     const focus = () => {
-      if (document.visibilityState === "visible") void getDocFromServer(target).then(snapshot => check(snapshot.data())).catch(() => undefined);
+      if (document.visibilityState === "visible")
+        void getDocFromServer(target)
+          .then((snapshot) => check(snapshot.data()))
+          .catch(() => undefined);
     };
     document.addEventListener("visibilitychange", focus);
-    return () => { active = false; unsubscribe(); document.removeEventListener("visibilitychange", focus); };
+    return () => {
+      active = false;
+      unsubscribe();
+      document.removeEventListener("visibilitychange", focus);
+    };
   }, [user]);
 
   useEffect(() => {
@@ -324,7 +416,11 @@ export default function AuthGate({
     const refreshInterval = 10 * 60_000;
     let lastRefreshAt = Date.now();
     const refresh = () => {
-      if (document.visibilityState !== "visible" || Date.now() - lastRefreshAt < refreshInterval) return;
+      if (
+        document.visibilityState !== "visible" ||
+        Date.now() - lastRefreshAt < refreshInterval
+      )
+        return;
       lastRefreshAt = Date.now();
       void loadProfile(user)
         .then(async (value) => {
@@ -333,7 +429,12 @@ export default function AuthGate({
             clearStorageForUser(user.uid);
           else {
             setStorageUser(user.uid, value.dataVersion || 0);
-            await syncOwnerState(user, value.dataVersion || 0, !hasWriteAccess(value), () => !removalRef.current);
+            await syncOwnerState(
+              user,
+              value.dataVersion || 0,
+              !hasWriteAccess(value),
+              () => !removalRef.current,
+            );
           }
           setProfile(toProfile(value));
         })
@@ -350,12 +451,34 @@ export default function AuthGate({
   }, [user]);
 
   useEffect(() => {
-    if (!user || !profile || legalAccepted !== null || profile.role === "supperAdmin" || profile.status === "clearing" || profile.status === "cleared" || !hasRegistration(profile)) return;
+    if (
+      !user ||
+      !profile ||
+      legalAccepted !== null ||
+      profile.role === "supperAdmin" ||
+      profile.status === "clearing" ||
+      profile.status === "cleared" ||
+      !hasRegistration(profile)
+    )
+      return;
     let active = true;
     void getLegalAcceptance(user)
-      .then(result => { if (active) { if(!legalDocumentsForVersion(result.version))throw new Error("unsupported_legal_version");setRequiredLegalVersion(result.version);setLegalAccepted(result.accepted); setLegalError(""); } })
-      .catch(() => { if (active) setLegalError("ตรวจสอบการยอมรับข้อตกลงไม่สำเร็จ กรุณาลองใหม่"); });
-    return () => { active = false; };
+      .then((result) => {
+        if (active) {
+          if (!legalDocumentsForVersion(result.version))
+            throw new Error("unsupported_legal_version");
+          setRequiredLegalVersion(result.version);
+          setLegalAccepted(result.accepted);
+          setLegalError("");
+        }
+      })
+      .catch(() => {
+        if (active)
+          setLegalError("ตรวจสอบการยอมรับข้อตกลงไม่สำเร็จ กรุณาลองใหม่");
+      });
+    return () => {
+      active = false;
+    };
   }, [user, profile, legalAccepted, setLegalError]);
 
   const confirmLegal = async () => {
@@ -363,19 +486,28 @@ export default function AuthGate({
     setBusy(true);
     setLegalError("");
     try {
-      if(!legalDocument)throw new Error("unsupported_legal_version");
+      if (!legalDocument) throw new Error("unsupported_legal_version");
       await acceptLegal(user, requiredLegalVersion);
       setLegalAccepted(true);
     } catch {
       setLegalError("บันทึกการยอมรับไม่สำเร็จ กรุณาลองอีกครั้ง");
-    } finally { setBusy(false); }
+    } finally {
+      setBusy(false);
+    }
   };
   const retryLegal = () => {
     if (!user) return;
     setLegalError("");
     void getLegalAcceptance(user)
-      .then(result => {if(!legalDocumentsForVersion(result.version))throw new Error("unsupported_legal_version");setRequiredLegalVersion(result.version);setLegalAccepted(result.accepted);})
-      .catch(() => setLegalError("ตรวจสอบการยอมรับข้อตกลงไม่สำเร็จ กรุณาลองใหม่"));
+      .then((result) => {
+        if (!legalDocumentsForVersion(result.version))
+          throw new Error("unsupported_legal_version");
+        setRequiredLegalVersion(result.version);
+        setLegalAccepted(result.accepted);
+      })
+      .catch(() =>
+        setLegalError("ตรวจสอบการยอมรับข้อตกลงไม่สำเร็จ กรุณาลองใหม่"),
+      );
   };
 
   const login = async () => {
@@ -385,7 +517,9 @@ export default function AuthGate({
       await signInWithGoogle();
     } catch (authError) {
       console.error("Google sign-in failed", authError);
-      setError("เข้าสู่ระบบด้วย Google ไม่สำเร็จ กรุณาลองอีกครั้ง หากเปิดผ่าน Messenger ให้เปิดใน Safari โดยตรง");
+      setError(
+        "เข้าสู่ระบบด้วย Google ไม่สำเร็จ กรุณาลองอีกครั้ง หากเปิดผ่าน Messenger ให้เปิดใน Safari โดยตรง",
+      );
     } finally {
       setBusy(false);
     }
@@ -393,6 +527,14 @@ export default function AuthGate({
   const saveProfile = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!user) return;
+    const schoolName =
+      profile?.schoolId && profile.schoolId !== user.uid
+        ? profile.schoolName
+        : form.schoolName.trim().replace(/^(?:โรงเรียน\s*)+/, "");
+    if (!form.displayName.trim() || !form.position.trim() || !schoolName) {
+      setError("กรุณากรอกชื่อ–นามสกุล ตำแหน่ง และชื่อโรงเรียนให้ครบ");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -400,8 +542,10 @@ export default function AuthGate({
         displayName: form.displayName.trim(),
         phone: form.phone.trim(),
         position: form.position.trim(),
-        schoolName: profile?.schoolId && profile.schoolId !== user.uid
-          ? profile.schoolName : form.schoolName.trim(),
+        schoolName:
+          profile?.schoolId && profile.schoolId !== user.uid
+            ? profile.schoolName
+            : `โรงเรียน${schoolName}`,
       });
       setProfile(toProfile(value));
     } catch {
@@ -410,11 +554,19 @@ export default function AuthGate({
       setBusy(false);
     }
   };
-  if (user && removal) return <SchoolRemovalPopup key={removal.id} user={user} id={removal.id} school={removal.school} />;
+  if (user && removal)
+    return (
+      <SchoolRemovalPopup
+        key={removal.id}
+        user={user}
+        id={removal.id}
+        school={removal.school}
+      />
+    );
   if (loading)
     return (
       <main className="min-h-screen bg-slate-950 text-white">
-        <PageSkeleton label="กำลังตรวจสอบบัญชี"/>
+        <PageSkeleton label="กำลังตรวจสอบบัญชี" />
       </main>
     );
   if (!user) return <DemoApp onLogin={() => void login()} loginError={error} />;
@@ -504,12 +656,26 @@ export default function AuthGate({
     );
 
   const paidEnd = profile.paidUntil?.toMillis() || 0;
-  const paidActive=profile.plan==="paid"&&paidEnd>now;
-  const lifetimeActive=profile.plan==="lifetime";
-  const resolvedPaid=profile.accessPlan==="paid"||profile.accessPlan==="lifetime";
-  const access=profile.status!=="deleted";
-  const accessState:"free"|"paid"|"lifetime"=resolvedPaid?profile.accessPlan as "paid"|"lifetime":profile.accessPlan?"free":lifetimeActive?"lifetime":paidActive?"paid":"free";
-  const accessLabel=accessState==="lifetime"?"แพ็กเกจตลอดชีพ":accessState==="paid"?`แพ็กเกจชำระเงิน · ถึง ${new Date(paidEnd).toLocaleDateString("th-TH")}`:"แพ็กเกจฟรี";
+  const paidActive = profile.plan === "paid" && paidEnd > now;
+  const lifetimeActive = profile.plan === "lifetime";
+  const resolvedPaid =
+    profile.accessPlan === "paid" || profile.accessPlan === "lifetime";
+  const access = profile.status !== "deleted";
+  const accessState: "free" | "paid" | "lifetime" = resolvedPaid
+    ? (profile.accessPlan as "paid" | "lifetime")
+    : profile.accessPlan
+      ? "free"
+      : lifetimeActive
+        ? "lifetime"
+        : paidActive
+          ? "paid"
+          : "free";
+  const accessLabel =
+    accessState === "lifetime"
+      ? "แพ็กเกจตลอดชีพ"
+      : accessState === "paid"
+        ? `แพ็กเกจชำระเงิน · ถึง ${new Date(paidEnd).toLocaleDateString("th-TH")}`
+        : "แพ็กเกจฟรี";
   const complete = hasRegistration(profile);
 
   if (!complete)
@@ -519,26 +685,31 @@ export default function AuthGate({
           onSubmit={saveProfile}
           className="w-full max-w-lg rounded-3xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900 sm:p-9"
         >
-          <div className="mb-5 flex size-12 items-center justify-center rounded-2xl bg-blue-100 text-blue-600 dark:bg-blue-950">
-            <GraduationCap />
+          <div className="mb-5 flex min-w-0 items-center gap-3">
+            <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-blue-100 font-semibold text-blue-600 dark:bg-blue-950 dark:text-blue-300">
+              {user.photoURL && failedGooglePhoto !== user.photoURL ? (
+                <img src={user.photoURL} alt="รูปโปรไฟล์บัญชี Google" referrerPolicy="no-referrer" className="size-full object-cover" onError={() => setFailedGooglePhoto(user.photoURL || undefined)} />
+              ) : <span>{(user.displayName || user.email || "?").trim().charAt(0)}</span>}
+            </div>
+            <div className="min-w-0">
+              <p className="break-words font-semibold text-slate-900 dark:text-white">{user.displayName || "บัญชี Google"}</p>
+              <p className="break-all text-sm text-slate-500 dark:text-slate-400">{user.email}</p>
+            </div>
           </div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
             ข้อมูลสำหรับเริ่มใช้งาน
           </h1>
-          <p className="mt-2 text-sm text-slate-500">
-            {profile.schoolId && profile.schoolId !== user?.uid
-              ? "กรอกข้อมูลส่วนตัว โรงเรียนกำหนดตามคำเชิญที่คุณรับแล้ว"
-              : "กรอกข้อมูลส่วนตัวและโรงเรียนเพียงครั้งแรก"}
-          </p>
           <p className="mt-2 text-xs text-slate-500">
             หากเคยลงทะเบียนแล้ว โปรดตรวจว่ากำลังใช้บัญชี Google เดิม
           </p>
           <div className="mt-6 grid gap-4 sm:grid-cols-2">
             <label className="text-sm font-medium dark:text-slate-200">
-              ชื่อ–นามสกุล
+              ชื่อ–นามสกุล <span aria-hidden="true" className="text-red-500">*</span>
               <input
                 required
                 value={form.displayName}
+                autoComplete="off"
+                placeholder="กรอกชื่อ–นามสกุล"
                 onChange={(e) =>
                   setForm({ ...form, displayName: e.target.value })
                 }
@@ -546,31 +717,50 @@ export default function AuthGate({
               />
             </label>
             <label className="text-sm font-medium dark:text-slate-200">
-              ตำแหน่ง
+              ตำแหน่ง <span aria-hidden="true" className="text-red-500">*</span>
               <input
                 required
                 value={form.position}
+                placeholder="กรอกตำแหน่ง"
                 onChange={(e) => setForm({ ...form, position: e.target.value })}
                 className={`mt-1.5 ${field}`}
               />
             </label>
             <label className="text-sm font-medium dark:text-slate-200 sm:col-span-2">
-              ชื่อโรงเรียน
+              ชื่อโรงเรียน <span aria-hidden="true" className="text-red-500">*</span>
               <input
                 required
-                value={profile.schoolId && profile.schoolId !== user?.uid ? profile.schoolName : form.schoolName}
-                readOnly={Boolean(profile.schoolId && profile.schoolId !== user?.uid)}
-                aria-describedby={profile.schoolId && profile.schoolId !== user?.uid ? "invited-school-note" : undefined}
+                value={
+                  profile.schoolId && profile.schoolId !== user?.uid
+                    ? profile.schoolName
+                    : form.schoolName
+                }
+                placeholder="เช่น บ้านพดุงธรรม"
+                onBlur={() => {
+                  if (!(profile.schoolId && profile.schoolId !== user.uid))
+                    setForm((value) => {
+                      const name = value.schoolName
+                        .trim()
+                        .replace(/^(?:โรงเรียน\s*)+/, "");
+                      return {
+                        ...value,
+                        schoolName: name ? `โรงเรียน${name}` : "",
+                      };
+                    });
+                }}
+                readOnly={Boolean(
+                  profile.schoolId && profile.schoolId !== user?.uid,
+                )}
+                aria-describedby={
+                  profile.schoolId && profile.schoolId !== user?.uid
+                    ? "invited-school-note"
+                    : undefined
+                }
                 onChange={(e) =>
                   setForm({ ...form, schoolName: e.target.value })
                 }
                 className={`mt-1.5 ${field} ${profile.schoolId && profile.schoolId !== user?.uid ? "cursor-default !bg-slate-100 !text-slate-500 dark:!bg-slate-800 dark:!text-slate-400" : ""}`}
               />
-              {profile.schoolId && profile.schoolId !== user?.uid && (
-                <span id="invited-school-note" className="mt-2 block text-xs font-normal text-slate-500 dark:text-slate-400">
-                  โรงเรียนจากคำเชิญ · ดูได้อย่างเดียว สมาชิกไม่สามารถเปลี่ยนชื่อหรือย้ายโรงเรียนเองได้
-                </span>
-              )}
             </label>
             <label className="text-sm font-medium dark:text-slate-200 sm:col-span-2">
               เบอร์โทรศัพท์ (ไม่บังคับ)
@@ -614,36 +804,181 @@ export default function AuthGate({
         <header className="border-b border-slate-200 bg-white px-5 py-4 dark:border-slate-800 dark:bg-slate-900 sm:px-8">
           <div className="flex w-full items-center justify-between gap-4">
             <BrandLogo className="h-12 w-auto max-w-40 object-contain" />
-            <span className="rounded-full bg-blue-50 px-3 py-1.5 text-sm font-semibold text-blue-700 dark:bg-blue-950 dark:text-blue-300">ขั้นตอน {legalStep} จาก 2</span>
+            <span className="rounded-full bg-blue-50 px-3 py-1.5 text-sm font-semibold text-blue-700 dark:bg-blue-950 dark:text-blue-300">
+              ขั้นตอน {legalStep} จาก 2
+            </span>
           </div>
         </header>
         <div className="w-full flex-1 px-4 py-5 sm:px-7 sm:py-7 lg:px-10">
-          {legalAccepted === null ? <div className="text-sm text-slate-500">{legalError ? <><p role="alert" className="text-rose-600">{legalError}</p><button type="button" onClick={retryLegal} className="mt-3 rounded-xl bg-blue-600 px-4 py-2 font-semibold text-white">ลองใหม่</button></> : "กำลังตรวจสอบข้อมูล..."}</div> : <>
-            <div className="mb-5"><p className="text-xs font-semibold text-blue-600 dark:text-blue-300">ก่อนเริ่มใช้งาน ThaiTeacher</p><h1 className="mt-1 text-2xl font-bold sm:text-3xl">{legalStep === 1 ? "ข้อตกลงการให้บริการ" : "ประกาศความเป็นส่วนตัว"}</h1><p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{legalStep === 1 ? "โปรดอ่านเงื่อนไขการใช้งานก่อนดำเนินการต่อ" : "โปรดอ่านวิธีที่ระบบใช้และเก็บรักษาข้อมูลของคุณ"}</p></div>
-            <article className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-              {legalStep === 1 ? <><p className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm leading-6 text-slate-700 dark:border-blue-900 dark:bg-blue-950/40 dark:text-slate-200 md:col-span-2 xl:col-span-3">{termsIntroduction}</p>{termsSections.map(({ title, body }) => <section key={title} className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"><h2 className="font-bold">{title}</h2><p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300">{body}</p></section>)}</> : privacySections.map(({ title, body }) => <section key={title} className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"><h2 className="font-bold">{title}</h2><p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300">{body}</p></section>)}
-            </article>
-            <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm leading-6 dark:border-blue-900 dark:bg-blue-950/40"><input type="checkbox" checked={legalStep === 1 ? acceptTermsChecked : privacyChecked} onChange={event => legalStep === 1 ? setAcceptTermsChecked(event.target.checked) : setPrivacyChecked(event.target.checked)} className="mt-1 size-5 shrink-0 accent-blue-600" /><span>{legalStep === 1 ? "ฉันได้อ่านและยอมรับข้อตกลงการให้บริการฉบับนี้" : "ฉันได้อ่านและรับทราบประกาศความเป็นส่วนตัวฉบับนี้"}</span></label>
-            {legalError && <p role="alert" className="mt-3 text-sm text-rose-600">{legalError}</p>}
-          </>}
+          {legalAccepted === null ? (
+            <div className="text-sm text-slate-500">
+              {legalError ? (
+                <>
+                  <p role="alert" className="text-rose-600">
+                    {legalError}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={retryLegal}
+                    className="mt-3 rounded-xl bg-blue-600 px-4 py-2 font-semibold text-white"
+                  >
+                    ลองใหม่
+                  </button>
+                </>
+              ) : (
+                "กำลังตรวจสอบข้อมูล..."
+              )}
+            </div>
+          ) : (
+            <>
+              <div className="mb-5">
+                <p className="text-xs font-semibold text-blue-600 dark:text-blue-300">
+                  ก่อนเริ่มใช้งาน ThaiTeacher
+                </p>
+                <h1 className="mt-1 text-2xl font-bold sm:text-3xl">
+                  {legalStep === 1
+                    ? "ข้อตกลงการให้บริการ"
+                    : "ประกาศความเป็นส่วนตัว"}
+                </h1>
+                <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                  {legalStep === 1
+                    ? "โปรดอ่านเงื่อนไขการใช้งานก่อนดำเนินการต่อ"
+                    : "โปรดอ่านวิธีที่ระบบใช้และเก็บรักษาข้อมูลของคุณ"}
+                </p>
+              </div>
+              <article className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                {legalStep === 1 ? (
+                  <>
+                    <p className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm leading-6 text-slate-700 dark:border-blue-900 dark:bg-blue-950/40 dark:text-slate-200 md:col-span-2 xl:col-span-3">
+                      {termsIntroduction}
+                    </p>
+                    {termsSections.map(({ title, body }) => (
+                      <section
+                        key={title}
+                        className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
+                      >
+                        <h2 className="font-bold">{title}</h2>
+                        <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300">
+                          {body}
+                        </p>
+                      </section>
+                    ))}
+                  </>
+                ) : (
+                  privacySections.map(({ title, body }) => (
+                    <section
+                      key={title}
+                      className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
+                    >
+                      <h2 className="font-bold">{title}</h2>
+                      <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300">
+                        {body}
+                      </p>
+                    </section>
+                  ))
+                )}
+              </article>
+              <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm leading-6 dark:border-blue-900 dark:bg-blue-950/40">
+                <input
+                  type="checkbox"
+                  checked={
+                    legalStep === 1 ? acceptTermsChecked : privacyChecked
+                  }
+                  onChange={(event) =>
+                    legalStep === 1
+                      ? setAcceptTermsChecked(event.target.checked)
+                      : setPrivacyChecked(event.target.checked)
+                  }
+                  className="mt-1 size-5 shrink-0 accent-blue-600"
+                />
+                <span>
+                  {legalStep === 1
+                    ? "ฉันได้อ่านและยอมรับข้อตกลงการให้บริการฉบับนี้"
+                    : "ฉันได้อ่านและรับทราบประกาศความเป็นส่วนตัวฉบับนี้"}
+                </span>
+              </label>
+              {legalError && (
+                <p role="alert" className="mt-3 text-sm text-rose-600">
+                  {legalError}
+                </p>
+              )}
+            </>
+          )}
         </div>
-        {legalAccepted === false && <footer className="border-t border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900 sm:px-7 lg:px-10"><div className="flex w-full items-center justify-between gap-3"><button type="button" onClick={() => legalStep === 2 ? (setLegalStep(1), window.scrollTo(0, 0)) : void signOut(auth)} className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold dark:border-slate-700">{legalStep === 2 ? "ย้อนกลับ" : "ออกจากระบบ"}</button><button type="button" onClick={() => legalStep === 1 ? (setLegalStep(2), window.scrollTo(0, 0)) : void confirmLegal()} disabled={legalStep === 1 ? !acceptTermsChecked : !privacyChecked || busy} className="rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50">{legalStep === 1 ? "ถัดไป" : busy ? "กำลังบันทึก..." : "ยอมรับและเริ่มใช้งาน"}</button></div></footer>}
+        {legalAccepted === false && (
+          <footer className="border-t border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900 sm:px-7 lg:px-10">
+            <div className="flex w-full items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() =>
+                  legalStep === 2
+                    ? (setLegalStep(1), window.scrollTo(0, 0))
+                    : void signOut(auth)
+                }
+                className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold dark:border-slate-700"
+              >
+                {legalStep === 2 ? "ย้อนกลับ" : "ออกจากระบบ"}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  legalStep === 1
+                    ? (setLegalStep(2), window.scrollTo(0, 0))
+                    : void confirmLegal()
+                }
+                disabled={
+                  legalStep === 1
+                    ? !acceptTermsChecked
+                    : !privacyChecked || busy
+                }
+                className="rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {legalStep === 1
+                  ? "ถัดไป"
+                  : busy
+                    ? "กำลังบันทึก..."
+                    : "ยอมรับและเริ่มใช้งาน"}
+              </button>
+            </div>
+          </footer>
+        )}
       </main>
     );
 
   if (location.pathname === "/billing")
-    return <div className={localStorage.getItem("thaiteacher-theme") === "dark" ? "dark" : ""}>
-      <PaymentPage
-        key={user.uid}
-        user={user}
-        profile={{ displayName: profile.displayName, email: profile.email, schoolName: profile.schoolName }}
-        accessLabel={accessLabel}
-        accessState={accessState}
-        onBack={() => navigate(profile.role === "supperAdmin" ? "/admin/dashboard" : "/finance/school-finance")}
-        onSignOut={() => { void signOut(auth); }}
-        onRefreshAccess={async () => { const updated = await loadProfile(user, true); setProfile(toProfile(updated)); }}
-      />
-    </div>;
+    return (
+      <div
+        className={
+          localStorage.getItem("thaiteacher-theme") === "dark" ? "dark" : ""
+        }
+      >
+        <PaymentPage
+          key={user.uid}
+          user={user}
+          profile={{
+            displayName: profile.displayName,
+            email: profile.email,
+            schoolName: profile.schoolName,
+          }}
+          accessLabel={accessLabel}
+          accessState={accessState}
+          onBack={() =>
+            navigate(
+              profile.role === "supperAdmin"
+                ? "/admin/dashboard"
+                : "/finance/school-finance",
+            )
+          }
+          onSignOut={() => {
+            void signOut(auth);
+          }}
+          onRefreshAccess={async () => {
+            const updated = await loadProfile(user, true);
+            setProfile(toProfile(updated));
+          }}
+        />
+      </div>
+    );
   return (
     <>
       {missingAdminClaim && (
@@ -656,23 +991,32 @@ export default function AuthGate({
           Authentication แล้วออกจากระบบและเข้าใหม่
         </div>
       )}
-      <BillingPriceContext.Provider value={profile.billingMode === "sponsored" ? 0 : ((profile.monthlyPriceSatang || 9900) / (profile.billingMode === "individual" ? 10 : 1)) / 100}>
-      <FinanceReadOnlyContext.Provider value={!access && profile.role !== "supperAdmin"}>
-      <ExportQuotaProvider user={user} free={accessState==="free"}>
-      {children(
-        profile,
-        accessLabel,
-        accessState,
-        () => {
-          void signOut(auth);
-        },
-        user,
-        (value) => setProfile(toProfile(value)),
-      )}
-      </ExportQuotaProvider>
-      </FinanceReadOnlyContext.Provider>
+      <BillingPriceContext.Provider
+        value={
+          profile.billingMode === "sponsored"
+            ? 0
+            : (profile.monthlyPriceSatang || 9900) /
+              (profile.billingMode === "individual" ? 10 : 1) /
+              100
+        }
+      >
+        <FinanceReadOnlyContext.Provider
+          value={!access && profile.role !== "supperAdmin"}
+        >
+          <ExportQuotaProvider user={user} free={accessState === "free"}>
+            {children(
+              profile,
+              accessLabel,
+              accessState,
+              () => {
+                void signOut(auth);
+              },
+              user,
+              (value) => setProfile(toProfile(value)),
+            )}
+          </ExportQuotaProvider>
+        </FinanceReadOnlyContext.Provider>
       </BillingPriceContext.Provider>
     </>
   );
 }
-

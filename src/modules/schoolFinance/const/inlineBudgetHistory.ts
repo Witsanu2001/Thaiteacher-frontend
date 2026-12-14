@@ -2,7 +2,7 @@ import type {BalanceRow} from "../../../shared/funtion/types";
 import type {BudgetHistoryEvent,BudgetChange} from "../../../config/services/budget-history.service";
 export function isBudgetContentChange(change:BudgetChange){
  const {before,after}=change;
- return !!before&&!!after&&before.name===after.name&&
+ return !!before&&!!after&&(change.rowId||before.name===after.name)&&
    (before.cash!==after.cash||before.bank!==after.bank||before.government!==after.government||(before.note??"")!==(after.note??""));
 }
 export function latestAmountChange(row:BalanceRow,field:"cash"|"bank"|"government",events:BudgetHistoryEvent[]){
@@ -10,7 +10,7 @@ export function latestAmountChange(row:BalanceRow,field:"cash"|"bank"|"governmen
  let latest:{event:BudgetHistoryEvent;change:BudgetChange}|undefined;
  let baseline:number|undefined;
  for(const event of events){
-  const change=event.changes.find(item=>item.after?.name===row.name&&(!item.before||item.before.name===row.name));
+  const change=event.changes.find(item=>item.rowId&&row.id?item.rowId===row.id:item.after?.name===row.name&&(!item.before||item.before.name===row.name));
   if(!change?.after)continue;
   if(change.before&&change.before[field]===change.after[field])continue;
   if(!latest){

@@ -36,7 +36,7 @@ export async function checkDeployment({origin=ORIGIN,buildId,browser,remainingMs
  const manifest=await fetch(`${origin}/version.json?check=${Date.now()}`,options);
  if(!manifest.ok||(await manifest.json()).buildId!==buildId)throw new Error("Published build does not match this deployment");
  await Promise.all([
-  ["/api/v1/system/trial",200],["/api/v1/users",401],["/api/v1/schools/finance/budget-reports",401],
+  ["/api/v1/system/trial",200],["/api/v1/users",401],["/api/v1/schools/finance/budget-reports",401],["/api/v1/schools/finance/export-quotas",401],
  ].map(async([path,expected])=>{const response=await fetch(origin+path,options);if(response.status!==expected)throw new Error(`${path} returned HTTP ${response.status}`);const data=await response.json();if(expected===200&&(!Number.isInteger(data.trialDays)||!Number.isInteger(data.monthlyPriceSatang)))throw new Error("Invalid system API response");}));
  const page=await browser.newPage();const errors=[];page.on("pageerror",error=>errors.push(error.message));
  try{

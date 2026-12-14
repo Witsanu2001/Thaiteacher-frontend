@@ -99,9 +99,21 @@ function Menu({
   showTour = true,
   unreadChatCount = 0,
 }: MenuProps) {
+  const chatBadge = unreadChatCount > 0 ? (
+    <span aria-label={`แชทที่ยังไม่ได้อ่าน ${unreadChatCount} ข้อความ`} className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white dark:ring-slate-800">
+      {unreadChatCount > 99 ? "99+" : unreadChatCount}
+    </span>
+  ) : null;
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsListOpen, setSettingsListOpen] = useState(false);
+  useEffect(()=>{
+    const preferences=()=>setSettingsOpen(true);
+    const signOut=()=>{if(isDemo)onSignOut();else setConfirmSignOut(true)};
+    window.addEventListener('thaiteacher:notification-settings',preferences);
+    window.addEventListener('thaiteacher:request-sign-out',signOut);
+    return()=>{window.removeEventListener('thaiteacher:notification-settings',preferences);window.removeEventListener('thaiteacher:request-sign-out',signOut)};
+  },[isDemo,onSignOut]);
   const settingsMenuRef = useRef<HTMLDivElement>(null);
   const [notificationPreferences, setNotificationPreferences] = useState(
     readNotificationPreferences,
@@ -152,7 +164,7 @@ function Menu({
         />
       )}
 
-      <aside
+      <aside data-app-sidebar
         className={`fixed inset-y-0 left-0 z-40 print:hidden flex w-64 md:w-20 min-[87.5rem]:w-64 flex-col border-r border-blue-100 bg-white dark:bg-slate-900 bg-gradient-to-b from-white via-white to-blue-50 px-4 md:px-3 min-[87.5rem]:px-4 py-5 shadow-xl shadow-slate-900/5 transition-transform duration-300 dark:border-slate-800 dark:from-slate-900 dark:via-slate-900 dark:to-slate-950 md:translate-x-0 ${
           mobileOpen ? "translate-x-0" : "-translate-x-full"
         }`}
@@ -254,7 +266,7 @@ function Menu({
                   <UsersRound size={17} /> ข้อมูลบัญชีผู้ใช้
                 </button>
               )}
-              {!isDemo && !isSupperAdmin && (
+              {!isDemo && !isSupperAdmin && (accessState === "paid" || accessState === "lifetime") && (
                 <button
                   type="button"
                   onClick={() => nav("สมาชิกโรงเรียน")}
@@ -364,9 +376,10 @@ function Menu({
             title={displayName}
             aria-controls="sidebar-settings-list"
             aria-expanded={settingsListOpen}
-            className="mx-auto hidden size-11 place-items-center rounded-full bg-orange-100 text-sm font-semibold text-orange-800 ring-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 md:grid min-[87.5rem]:hidden"
+            className="relative mx-auto hidden size-11 place-items-center rounded-full bg-orange-100 text-sm font-semibold text-orange-800 ring-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 md:grid min-[87.5rem]:hidden"
           >
             {displayName.trim().charAt(0) || "?"}
+            {chatBadge}
           </button>
           <div className="flex md:hidden min-[87.5rem]:flex items-center gap-1 rounded-2xl border border-slate-100 bg-white p-1.5 shadow-sm dark:border-slate-800 dark:bg-slate-800">
             {isDemo ? (
@@ -404,9 +417,10 @@ function Menu({
               aria-label="เปิดรายการตั้งค่า"
               aria-controls="sidebar-settings-list"
               aria-expanded={settingsListOpen}
-              className={`grid size-9 shrink-0 place-items-center rounded-xl ${settingsListOpen ? "bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300" : "text-slate-500 hover:bg-blue-50 dark:hover:bg-slate-700"}`}
+              className={`relative grid size-9 shrink-0 place-items-center rounded-xl ${settingsListOpen ? "bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300" : "text-slate-500 hover:bg-blue-50 dark:hover:bg-slate-700"}`}
             >
               <Settings size={18} />
+              {chatBadge}
             </button>
           </div>
         </div>

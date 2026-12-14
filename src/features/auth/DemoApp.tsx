@@ -1,3 +1,4 @@
+import {usePublicRegistration} from "../../shared/funtion/usePublicRegistration";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import Menu from "../../shared/MenuSidebar";
@@ -34,6 +35,7 @@ export default function DemoApp({
       console.error("Could not save demo progress", error),
     );
   }, [accountKey, user]);
+  const registration=usePublicRegistration();
   const location = useLocation();
   const navigate = useNavigate();
   const active = pageFromPath(location.pathname);
@@ -67,6 +69,7 @@ export default function DemoApp({
           showTour
         />
         <div ref={contentRef} className="md:pl-20 min-[87.5rem]:pl-64">
+          {registration?.open===false&&<section role="status" className="border-b border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100"><p className="font-semibold">ปิดรับสมัครสมาชิกใหม่ชั่วคราว</p><p className="mt-1 whitespace-pre-wrap break-words">{registration.message}</p><p className="mt-1 text-xs">บัญชีเดิมยังเข้าสู่ระบบได้ · ผู้ได้รับคำเชิญจากโรงเรียนยังสมัครผ่านลิงก์หรือ QR ได้</p></section>}
           {loginError && !user && (
             <div
               role="alert"

@@ -15,6 +15,7 @@ export interface UserProfile {
   accessGranted?: boolean;
   accessPlan?: "free" | "trial" | "paid" | "lifetime" | "expired";
   accessPaidUntil?: string | null;
+  photoURL?: string;
   displayName: string;
   email: string;
   phone: string;

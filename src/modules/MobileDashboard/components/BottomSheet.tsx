@@ -1,0 +1,4 @@
+import {useEffect,useRef} from 'react';
+import type {ReactNode} from 'react';
+import Icon from './Icon';
+export default function BottomSheet({title,children,onClose,theme}:{title:string;children:ReactNode;onClose:()=>void;theme?:'light'|'dark'}) {const ref=useRef<HTMLDialogElement>(null);useEffect(()=>{const d=ref.current; if(d&&!d.open)d.showModal();return()=>{if(d?.open)d.close()}},[]);return <dialog ref={ref} className="ttm-sheet" data-theme={theme} aria-label={title} onCancel={e=>{e.preventDefault();onClose()}} onClick={e=>{if(e.target===e.currentTarget){const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)onClose()}}}><div className="ttm-handle"/><div className="ttm-between"><h2>{title}</h2><button type="button" className="ttm-iconbutton" onClick={onClose} aria-label="ปิด"><Icon name="close"/></button></div>{children}</dialog>}

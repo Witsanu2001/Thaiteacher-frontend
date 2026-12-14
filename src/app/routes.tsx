@@ -1,4 +1,6 @@
 import {useFinanceReadOnly} from "../shared/FinanceAccess";
+import {useExportQuota} from "../shared/components/ExportQuota";
+import {canAccessRoute} from "./routeAccess";
 import HelpGuidePage from "../modules/help/HelpGuidePage";
 import ReportDatesPage from "../modules/schoolFinance/ReportDatesPage";
 import AdminSettingsPage from "../modules/admin-settings/AdminSettingsPage";
@@ -154,7 +156,14 @@ export default function AppRoutes({
   onLogin?: () => void;
 }) {
   const readOnly=useFinanceReadOnly();
+  const {free}=useExportQuota();
+  const location=useLocation();
   const finance = !isAdmin || Boolean(viewing);
+  if (!canAccessRoute(location.pathname,{signedIn:Boolean(user),admin:isAdmin,viewing:Boolean(viewing),demo,free,aiAllowed,readOnly})) {
+    const home=isAdmin&&!viewing?"/admin/dashboard":"/finance/school-finance";
+    if (user||demo) return <Navigate to={home} replace />;
+    return <main className="app-page"><p>กรุณาเข้าสู่ระบบเพื่อใช้งานหน้านี้</p><button type="button" onClick={onLogin}>เข้าสู่ระบบ</button></main>;
+  }
   return (
     <Routes>
       <Route

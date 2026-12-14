@@ -1,3 +1,4 @@
+import UserAvatar from "./components/UserAvatar";
 import AdminAIAccessPanel from "./components/AdminAIAccessPanel";
 import {ListSkeleton} from "../../shared/components/LoadingSkeleton";
 import ModalPortal from "../../shared/components/ModalPortal";
@@ -241,13 +242,14 @@ export default function AdminUsersPage({
                   return (
                     <article key={item.uid} className="space-y-3 p-4">
                       <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <b className="block truncate">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <UserAvatar name={item.displayName} email={item.email} photoURL={item.photoURL}/>
+                          <div className="min-w-0"><b className="block truncate">
                             {item.displayName || "ยังไม่กรอกชื่อ"}
                           </b>
                           <span className="block truncate text-xs text-slate-500">
                             {item.email}
-                          </span>
+                          </span></div>
                         </div>
                         <button
                           disabled={
@@ -315,12 +317,13 @@ export default function AdminUsersPage({
                           className="hover:bg-slate-50 dark:hover:bg-slate-800/50"
                         >
                           <td className="px-5 py-4">
+                            <div className="flex items-center gap-3"><UserAvatar name={item.displayName} email={item.email} photoURL={item.photoURL}/><div>
                             <b className="block font-semibold">
                               {item.displayName || "ยังไม่กรอกชื่อ"}
                             </b>
                             <span className="text-xs text-slate-500">
                               {item.email}
-                            </span>
+                            </span></div></div>
                           </td>
                           <td className="px-5 py-4">
                             <span className="block">

@@ -208,12 +208,12 @@ export default function ReportFormSettingsPage({
       <div
         className={`mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900 ${editorMode === "word" && wordState.expanded ? "fixed inset-x-2 top-2 z-[130]" : ""}`}
       >
-        <div className="min-w-0">
+        <div className="w-full min-w-0 md:w-auto">
           <p className="mb-2 text-xs font-medium text-slate-500">แก้ไขแบบฟอร์มรายงาน</p>
         <div
           role="tablist"
           aria-label="รูปแบบตัวแก้ไขรายงาน"
-          className="flex flex-wrap gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-950"
+          className="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-950 md:flex md:flex-wrap"
         >
           {(
             [
@@ -264,19 +264,19 @@ export default function ReportFormSettingsPage({
           ))}
         </div>
         </div>
-        <div className="flex w-full flex-wrap items-end gap-2 sm:w-auto">
-          <label className="flex items-center gap-2 text-sm">
+        <div data-report-toolbar-actions className="grid w-full min-w-0 grid-cols-2 items-end gap-2 md:flex md:w-auto md:flex-wrap">
+          <label className="order-1 flex min-w-0 flex-col gap-1 text-xs md:flex-row md:items-center md:gap-2 md:text-sm">
             <span className="text-slate-500 dark:text-slate-400">Preview ใช้</span>
             <select aria-label="รูปแบบ Preview ภาพรวมงบประมาณ" disabled={readOnly} value={previewFormat}
               onChange={event=>{const value=event.target.value as ReportPreviewFormat;setPreviewFormat(value);saveReportPreviewFormat(school,value);}}
-              className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-900">
+              className="h-10 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 !pr-9 text-xs dark:border-slate-700 dark:bg-slate-900 md:w-auto md:!pr-11 md:text-sm">
               <option value="layout">สำเร็จรูป</option>
               <option value="word">Word (.docx)</option>
             </select>
           </label>
         {editorMode==="word"&&<button type="button" aria-pressed={wordExpanded}
           onClick={()=>setWordExpanded(value=>!value)}
-          className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-300 px-3 text-sm font-semibold dark:border-slate-700">
+          className="order-3 col-span-2 inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-slate-300 px-3 text-sm font-semibold dark:border-slate-700 md:order-2 md:col-span-1">
           {wordExpanded?<Minimize2 size={17}/>:<Maximize2 size={17}/>}
           {wordExpanded?"ย่อหน้าจอ":"เต็มหน้าจอ"}
         </button>}
@@ -289,7 +289,7 @@ export default function ReportFormSettingsPage({
             else setWordPreview((value) => !value);
           }}
           aria-pressed={editorMode === "word" ? wordPreview : undefined}
-          className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 font-semibold text-white disabled:opacity-40"
+          className="order-2 inline-flex h-10 min-w-0 items-center justify-center gap-2 rounded-lg bg-blue-700 px-2 text-sm font-semibold text-white disabled:opacity-40 md:order-3 md:h-auto md:min-h-10 md:shrink-0 md:px-4 md:py-2.5 md:text-base"
         >
           <FileSpreadsheet size={18} />
           ดูตัวอย่าง
@@ -506,7 +506,7 @@ export default function ReportFormSettingsPage({
                       {choices.map((c) => (
                         <button
                           key={c.type}
-                          onClick={() => setBlock({ type: c.type })}
+                          onClick={() => setBlock({ type: c.type, ...(c.type === "signature" && block?.type !== "signature" ? { align: "center" as const } : {}) })}
                           aria-pressed={block?.type === c.type}
                           className={`min-h-16 rounded-xl border p-3 text-left text-sm transition-colors ${block?.type === c.type ? "border-blue-600 bg-blue-50 text-blue-800 ring-1 ring-blue-600 dark:bg-blue-950/50 dark:text-blue-200" : "border-slate-200 bg-white text-slate-900 hover:border-blue-300 hover:bg-blue-50/50 dark:border-slate-600 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700"}`}
                         >
@@ -957,3 +957,4 @@ export default function ReportFormSettingsPage({
     </div>
   );
 }
+

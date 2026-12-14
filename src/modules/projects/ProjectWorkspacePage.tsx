@@ -1,18 +1,22 @@
-import {useExportQuota} from "../../shared/components/ExportQuota";
+import ProjectFinanceCard from "../ProjectFinanceCard/ProjectFinanceCard";
+import useMobileViewport from "../MobileDashboard/useMobileViewport";
+import { useExportQuota } from "../../shared/components/ExportQuota";
 /* eslint-disable react-hooks/set-state-in-effect */
 import {
   expenseTypes,
   expenseTypeLabel,
   type ExpenseType,
 } from "../../shared/const/expenseTypes";
-import {demoProjectData} from "./const/projectDemo";
-import PageSkeleton,{DocumentSkeleton} from "../../shared/components/LoadingSkeleton";
+import { demoProjectData } from "./const/projectDemo";
+import PageSkeleton, {
+  DocumentSkeleton,
+} from "../../shared/components/LoadingSkeleton";
 import ModalPortal from "../../shared/components/ModalPortal";
 import TransactionAuthorLine from "../../shared/components/TransactionAuthorLine";
 import { useSearchParams } from "react-router-dom";
 import { useFeedbackState } from "../../shared/funtion/useFeedbackState";
 import { useFinanceReadOnly } from "../../shared/FinanceAccess";
-import { lazy,Suspense,useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import {
   ArrowLeft,
@@ -66,7 +70,7 @@ import {
   type ProjectExpense,
 } from "../../config/services/projects.service";
 
-const ProjectReportPage=lazy(()=>import("./components/ProjectReportPage"));
+const ProjectReportPage = lazy(() => import("./components/ProjectReportPage"));
 const money = (value: number) =>
   new Intl.NumberFormat("th-TH", {
     minimumFractionDigits: 2,
@@ -145,8 +149,9 @@ function updateDemoExpense(previous?: PreviewExpense, next?: PreviewExpense) {
 }
 
 export default function ProjectWorkspacePage() {
-  const quota=useExportQuota();
+  const quota = useExportQuota();
   const readOnly = useFinanceReadOnly();
+  const isMobile = useMobileViewport();
   const [sourceParams, setSourceParams] = useSearchParams();
   const sourceDate = sourceParams.get("sourceDate") || "";
   const sourceCategory = sourceParams.get("sourceCategory") || "";
@@ -171,10 +176,18 @@ export default function ProjectWorkspacePage() {
   const [projects, setProjects] = useState<SchoolProject[]>([]);
   const [expenses, setExpenses] = useState<PreviewExpense[]>([]);
   const [selectedId, setSelectedId] = useState("");
-  const reportOpen=sourceParams.get("report")==="1";
-  const setReportOpen=(open:boolean)=>setSourceParams(current=>{const next=new URLSearchParams(current);if(open){next.set("report","1");next.set("projectId",selectedId||sourceProject);}else next.delete("report");return next;});
+  const reportOpen = sourceParams.get("report") === "1";
+  const setReportOpen = (open: boolean) =>
+    setSourceParams((current) => {
+      const next = new URLSearchParams(current);
+      if (open) {
+        next.set("report", "1");
+        next.set("projectId", selectedId || sourceProject);
+      } else next.delete("report");
+      return next;
+    });
   const [draft, setDraft] = useState<SchoolProject | null>(null);
-  const [reportTourTarget,setReportTourTarget]=useState("");
+  const [reportTourTarget, setReportTourTarget] = useState("");
   const [expenseDraft, setExpenseDraft] = useState<ExpenseDraft | null>(null);
   const [editingExpenseId, setEditingExpenseId] = useState<string | null>(null);
   const [importPreview, setImportPreview] = useState<SchoolProject[] | null>(
@@ -199,7 +212,7 @@ export default function ProjectWorkspacePage() {
       let active = true;
       queueMicrotask(() => {
         if (active) {
-          const sample=demoProjectData(fiscalYear);
+          const sample = demoProjectData(fiscalYear);
           setProjects([sample.project]);
           setExpenses(sample.expenses);
           setSelectedId("");
@@ -401,7 +414,26 @@ export default function ProjectWorkspacePage() {
   ) => {
     if (demo) return project;
     if (!user) throw new Error("not_signed_in");
-    try{const saved=await saveProject(user, project, projectExpenses, viewAsUid);void quota.refresh();return saved;}catch(error){if(axios.isAxiosError(error)&&error.response?.data?.error==="free_project_department_limit")throw new Error("แพ็กเกจฟรีบันทึกโครงการได้เพียง 1 ฝ่าย กรุณาอัปเกรดเพื่อใช้หลายฝ่าย");throw error;}
+    try {
+      const saved = await saveProject(
+        user,
+        project,
+        projectExpenses,
+        viewAsUid,
+      );
+      void quota.refresh();
+      return saved;
+    } catch (error) {
+      if (
+        axios.isAxiosError(error) &&
+        error.response?.data?.error === "free_project_department_limit"
+      )
+        throw new Error(
+          "แพ็กเกจฟรีบันทึกโครงการได้เพียง 1 ฝ่าย กรุณาอัปเกรดเพื่อใช้หลายฝ่าย",
+          { cause: error },
+        );
+      throw error;
+    }
   };
   const openEditor = (project?: SchoolProject) => {
     if (readOnly) return;
@@ -426,9 +458,23 @@ export default function ProjectWorkspacePage() {
       if (detail?.path !== "/finance/projects") return;
       setDraft(null);
       setExpenseDraft(null);
-      const reportStep=["จัดทำรายงานโครงการ","เพิ่มภาพกิจกรรมในรายงาน","บันทึกและส่งออกรายงาน"].includes(detail.title);
-      setReportTourTarget((event as CustomEvent<{target?:string}>).detail.target||"");
-      setSourceParams(current=>{const next=new URLSearchParams(current);next.delete("projectId");if(reportStep){next.set("report","1");next.set("projectId",tourProject.id);}else next.delete("report");return next;});
+      const reportStep = [
+        "จัดทำรายงานโครงการ",
+        "เพิ่มภาพกิจกรรมในรายงาน",
+        "บันทึกและส่งออกรายงาน",
+      ].includes(detail.title);
+      setReportTourTarget(
+        (event as CustomEvent<{ target?: string }>).detail.target || "",
+      );
+      setSourceParams((current) => {
+        const next = new URLSearchParams(current);
+        next.delete("projectId");
+        if (reportStep) {
+          next.set("report", "1");
+          next.set("projectId", tourProject.id);
+        } else next.delete("report");
+        return next;
+      });
 
       if (
         ["ดูวงเงินรวม", "ค้นหาโครงการ", "เปิดรายละเอียดโครงการ"].includes(
@@ -447,7 +493,12 @@ export default function ProjectWorkspacePage() {
         openEditor(tourProject);
       if (
         detail.title === "ดูกิจกรรมและแหล่งเงิน" ||
-        ["ตรวจรายการค่าใช้จ่าย","จัดทำรายงานโครงการ","เพิ่มภาพกิจกรรมในรายงาน","บันทึกและส่งออกรายงาน"].includes(detail.title)
+        [
+          "ตรวจรายการค่าใช้จ่าย",
+          "จัดทำรายงานโครงการ",
+          "เพิ่มภาพกิจกรรมในรายงาน",
+          "บันทึกและส่งออกรายงาน",
+        ].includes(detail.title)
       )
         setSelectedId(tourProject.id);
       if (detail.title === "เพิ่มค่าใช้จ่ายกิจกรรม") {
@@ -470,7 +521,15 @@ export default function ProjectWorkspacePage() {
   useEffect(() => {
     if (tourActive) return;
     const reset = window.setTimeout(() => {
-      if (selectedId === "tour-project") {setSelectedId("");setSourceParams(current=>{const next=new URLSearchParams(current);next.delete("report");next.delete("projectId");return next;});}
+      if (selectedId === "tour-project") {
+        setSelectedId("");
+        setSourceParams((current) => {
+          const next = new URLSearchParams(current);
+          next.delete("report");
+          next.delete("projectId");
+          return next;
+        });
+      }
       if (draft?.id === "tour-project") setDraft(null);
       if (expenseDraft?.activityId === "tour-internet") setExpenseDraft(null);
     }, 0);
@@ -479,7 +538,17 @@ export default function ProjectWorkspacePage() {
   const saveDraft = async () => {
     if (readOnly) return;
     if (!draft) return;
-    if(quota.free&&(!draft.department.trim()||quota.status?.department&&draft.department.trim()!==quota.status.department)){setError(`แพ็กเกจฟรีบันทึกโครงการได้ 1 ฝ่าย${quota.status?.department?`: ${quota.status.department}`:" กรุณาระบุฝ่าย"}`);return;}
+    if (
+      quota.free &&
+      (!draft.department.trim() ||
+        (quota.status?.department &&
+          draft.department.trim() !== quota.status.department))
+    ) {
+      setError(
+        `แพ็กเกจฟรีบันทึกโครงการได้ 1 ฝ่าย${quota.status?.department ? `: ${quota.status.department}` : " กรุณาระบุฝ่าย"}`,
+      );
+      return;
+    }
     const nameError = projectNameError(draft.name);
     if (nameError) {
       setError(nameError);
@@ -917,15 +986,40 @@ export default function ProjectWorkspacePage() {
 
   if (loading) return <PageSkeleton />;
 
-  if(reportOpen&&selected)return <Suspense fallback={<DocumentSkeleton label="กำลังเปิดรายงานโครงการ…"/>}><ProjectReportPage tourTarget={tourActive?reportTourTarget:undefined} key={selected.id} project={selected} school={school} choiceProjects={projects} provinceStorageKey={`school-project-report-province:${schoolKey}`} defaultProvince={projects.find(item=>item.report?.province?.trim())?.report?.province} expenses={expenseFor(selected.id)} readOnly={readOnly||tourActive} onClose={()=>setReportOpen(false)} onSave={async details=>{
-    if(readOnly)throw new Error("แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อบันทึก");
-    const saved=await persistProject({...selected,report:details},expenseFor(selected.id));
-    setProjects(current=>current.map(item=>item.id===saved.id?saved:item));
-  }}/></Suspense>;
+  if (reportOpen && selected)
+    return (
+      <Suspense fallback={<DocumentSkeleton label="กำลังเปิดรายงานโครงการ…" />}>
+        <ProjectReportPage
+          tourTarget={tourActive ? reportTourTarget : undefined}
+          key={selected.id}
+          project={selected}
+          school={school}
+          choiceProjects={projects}
+          provinceStorageKey={`school-project-report-province:${schoolKey}`}
+          defaultProvince={
+            projects.find((item) => item.report?.province?.trim())?.report
+              ?.province
+          }
+          expenses={expenseFor(selected.id)}
+          readOnly={readOnly || tourActive}
+          onClose={() => setReportOpen(false)}
+          onSave={async (details) => {
+            if (readOnly)
+              throw new Error("แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อบันทึก");
+            const saved = await persistProject(
+              { ...selected, report: details },
+              expenseFor(selected.id),
+            );
+            setProjects((current) =>
+              current.map((item) => (item.id === saved.id ? saved : item)),
+            );
+          }}
+        />
+      </Suspense>
+    );
 
   return (
     <div className="space-y-5 text-slate-900 dark:text-slate-100">
-      {quota.free&&<p className="text-sm text-slate-500 dark:text-slate-400">แพ็กเกจฟรี · บันทึกโครงการได้ 1 ฝ่าย{quota.status?.department?` · ฝ่ายที่ใช้: ${quota.status.department}`:""} · รายงาน PDF/พิมพ์ อย่างละ 1 ครั้งต่อเดือน · Word สำหรับแพ็กเกจเสียเงิน <a href="/billing" className="text-blue-600 underline">สนับสนุนค่ากาแฟ</a></p>}
       {error && (
         <p
           role="alert"
@@ -962,26 +1056,43 @@ export default function ProjectWorkspacePage() {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedId("");
-              const next = new URLSearchParams(sourceParams);
-              next.delete("projectId");
-              setSourceParams(next);
-            }}
-            aria-label="กลับรายการโครงการ" title="กลับรายการโครงการ" className="grid size-10 shrink-0 place-items-center rounded-xl border border-slate-200 text-blue-600 hover:bg-blue-50 dark:border-slate-700 dark:text-blue-300 dark:hover:bg-slate-800"
-          >
-            <ArrowLeft size={18} />
-          </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedId("");
+                      const next = new URLSearchParams(sourceParams);
+                      next.delete("projectId");
+                      setSourceParams(next);
+                    }}
+                    aria-label="กลับรายการโครงการ"
+                    title="กลับรายการโครงการ"
+                    className="grid size-10 shrink-0 place-items-center rounded-xl border border-slate-200 text-blue-600 hover:bg-blue-50 dark:border-slate-700 dark:text-blue-300 dark:hover:bg-slate-800"
+                  >
+                    <ArrowLeft size={18} />
+                  </button>
                   <div className="min-w-0">
-                    <p className="text-xs text-blue-600 dark:text-blue-400">{selected.department || "ไม่ระบุฝ่าย"}</p>
-                    <h3 className="break-words text-lg font-bold">{selected.name}</h3>
+                    <p className="text-xs text-blue-600 dark:text-blue-400">
+                      {selected.department || "ไม่ระบุฝ่าย"}
+                    </p>
+                    <h3 className="break-words text-lg font-bold">
+                      {selected.name}
+                    </h3>
                   </div>
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button data-tour="project-report-button" type="button" onClick={()=>setReportOpen(true)} className={`${button} border border-blue-200 text-blue-700 dark:border-blue-900 dark:text-blue-300`}><FileText size={16}/>รายงานโครงการ</button>
+              <div
+                data-project-actions
+                className="grid w-full grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,0.85fr)] items-center gap-2 [&>button]:min-w-0 [&>button]:gap-1 [&>button]:whitespace-nowrap [&>button]:px-1.5 [&>button]:text-[11px] [&>button>svg]:size-3.5 md:flex md:w-auto md:[&>button]:gap-2 md:[&>button]:px-4 md:[&>button]:text-sm md:[&>button>svg]:size-4"
+              >
+                <button
+                  data-tour="project-report-button"
+                  type="button"
+                  onClick={() => setReportOpen(true)}
+                  className={`${button} border border-blue-200 text-blue-700 dark:border-blue-900 dark:text-blue-300`}
+                >
+                  <FileText size={16} />
+                  รายงานโครงการ
+                </button>
                 <button
                   type="button"
                   title={
@@ -1031,159 +1142,237 @@ export default function ProjectWorkspacePage() {
             </div>
           </section>
           <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-              <div className="flex items-center justify-between">
-                <div className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1">
-                  <h4 data-tour="project-activities" className="font-bold">กิจกรรมและแหล่งเงิน</h4>
-                  <p className="text-sm text-slate-500 dark:text-slate-400">ผู้รับผิดชอบ: {selected.owner || "ยังไม่ระบุ"}</p>
-                </div>
-                <button
-                  type="button"
-                  title={
-                    readOnly
-                      ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน"
-                      : undefined
-                  }
-                  disabled={readOnly}
-                  onClick={() => openEditor(selected)}
-                  className="text-sm font-semibold text-blue-600"
-                >
-                  + เพิ่มกิจกรรม
-                </button>
+            <div className="flex items-center justify-between">
+              <div className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1">
+                <h4 data-tour="project-activities" className="font-bold">
+                  กิจกรรมและแหล่งเงิน
+                </h4>
+                <p className="text-sm text-slate-500 dark:text-slate-400">
+                  ผู้รับผิดชอบ: {selected.owner || "ยังไม่ระบุ"}
+                </p>
               </div>
+              <button
+                type="button"
+                title={
+                  readOnly
+                    ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน"
+                    : undefined
+                }
+                disabled={readOnly}
+                onClick={() => openEditor(selected)}
+                className="text-sm font-semibold text-blue-600"
+              >
+                + เพิ่มกิจกรรม
+              </button>
+            </div>
             <div className="mt-3 space-y-4">
-              {selected.activities.map((activity,index)=>{
-                const entries=viewExpenseFor(selected.id).filter(entry=>(entry.activityId===activity.id||entry.id.startsWith(projectExpenseId(selected.id,activity.id)))&&(!sourceFilter||matchesSource(entry)));
-                return <ActivityBalanceCard key={activity.id} activity={activity} spentForSource={category=>viewExpenseFor(selected.id).filter(entry=>entry.id.startsWith(projectExpenseId(selected.id,activity.id))&&entry.category===category).reduce((sum,entry)=>sum+entry.amount,0)} actions={
-                  <button type="button" aria-label={`เพิ่มค่าใช้จ่าย ${activity.name}`} title={readOnly?"แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน":!activity.allocations.length?"กำหนดแหล่งเงินของกิจกรรมก่อนเพิ่มค่าใช้จ่าย":undefined} disabled={readOnly||!activity.allocations.length||saving}
-                  onClick={() => {
-                    setEditingExpenseId(null);
-                    setExpenseDraft({
-                      activityId: activity.id,
-                      date:
-                        !demo && fiscalYear === currentFiscalYear()
-                          ? todayIso()
-                          : [...yearReports].sort((a, b) =>
-                              b.date.localeCompare(a.date),
-                            )[0]?.date || firstDayOfFiscalYear(fiscalYear),
-                      allocationId: activity.allocations[0].id,
-                      category: activity.allocations[0].category,
-                      description: "",
-                      amount: "",
-                      documentNo: "",
-                      account: "",
-                    });
-                  }}
-                    className={`${button} shrink-0 bg-blue-600 text-white disabled:opacity-40`}><Plus size={16}/>เพิ่มค่าใช้จ่าย</button>
-                }>
-                  <details open={entries.length>0} className="mt-4 border-t border-slate-200 pt-3 dark:border-slate-700">
-                    <summary data-tour={index===0?"project-expense-list":undefined} className="cursor-pointer text-sm font-semibold text-slate-700 dark:text-slate-200">ค่าใช้จ่าย {entries.length} รายการ · รวม {money(entries.reduce((sum,entry)=>sum+entry.amount,0))} บาท</summary>
-                    {entries.length?entries.map(entry=>(
-                    <div
-                      key={entry.id}
-                      className="mt-3 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700"
+              {selected.activities.map((activity, index) => {
+                const entries = viewExpenseFor(selected.id).filter(
+                  (entry) =>
+                    (entry.activityId === activity.id ||
+                      entry.id.startsWith(
+                        projectExpenseId(selected.id, activity.id),
+                      )) &&
+                    (!sourceFilter || matchesSource(entry)),
+                );
+                return (
+                  <ActivityBalanceCard
+                    key={activity.id}
+                    activity={activity}
+                    spentForSource={(category) =>
+                      viewExpenseFor(selected.id)
+                        .filter(
+                          (entry) =>
+                            entry.id.startsWith(
+                              projectExpenseId(selected.id, activity.id),
+                            ) && entry.category === category,
+                        )
+                        .reduce((sum, entry) => sum + entry.amount, 0)
+                    }
+                    actions={
+                      <button
+                        type="button"
+                        aria-label={`เพิ่มค่าใช้จ่าย ${activity.name}`}
+                        title={
+                          readOnly
+                            ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน"
+                            : !activity.allocations.length
+                              ? "กำหนดแหล่งเงินของกิจกรรมก่อนเพิ่มค่าใช้จ่าย"
+                              : undefined
+                        }
+                        disabled={
+                          readOnly || !activity.allocations.length || saving
+                        }
+                        onClick={() => {
+                          setEditingExpenseId(null);
+                          setExpenseDraft({
+                            activityId: activity.id,
+                            date:
+                              !demo && fiscalYear === currentFiscalYear()
+                                ? todayIso()
+                                : [...yearReports].sort((a, b) =>
+                                    b.date.localeCompare(a.date),
+                                  )[0]?.date ||
+                                  firstDayOfFiscalYear(fiscalYear),
+                            allocationId: activity.allocations[0].id,
+                            category: activity.allocations[0].category,
+                            description: "",
+                            amount: "",
+                            documentNo: "",
+                            account: "",
+                          });
+                        }}
+                        className={`${button} shrink-0 bg-blue-600 text-white disabled:opacity-40`}
+                      >
+                        <Plus size={16} />
+                        เพิ่มค่าใช้จ่าย
+                      </button>
+                    }
+                  >
+                    <details
+                      open={entries.length > 0}
+                      className="mt-4 border-t border-slate-200 pt-3 dark:border-slate-700"
                     >
-                      <div className="flex items-start justify-between gap-3">
-                        <span className="text-xs text-slate-500">
-                          {entry.date}
-                        </span>
-                        <strong className="shrink-0 tabular-nums text-rose-600 dark:text-rose-400">
-                          − {money(entry.amount)} บาท
-                        </strong>
-                      </div>
-                      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
-                        <div className="min-w-0 flex-1">
-                      <p className="mt-2 font-semibold">
-                        {entry.description}
-                        <span className="ml-2 inline-block rounded-lg bg-violet-50 px-2 py-1 text-xs font-medium text-violet-700 dark:bg-violet-950 dark:text-violet-300">
-                          {expenseTypeLabel(entry.expenseType)}
-                        </span>
-                      </p>
-                      <p className="mt-1 text-xs text-slate-500">
-                        {entry.category} ·{" "}
-                        {entry.account === "cash"
-                          ? "เงินสด"
-                          : entry.account === "bank"
-                            ? "เงินฝากธนาคาร"
-                            : entry.account === "government"
-                              ? "เงินฝากส่วนราชการผู้เบิก"
-                              : "ยังไม่เชื่อมทะเบียนรายจ่าย · กดแก้ไขเพื่อเลือกช่องทาง"}
-                      </p>
-                        </div>
-                      <div className="ml-auto flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
-                        <div className="min-w-0 text-right">
-                          <TransactionAuthorLine entry={entry} viewAsUid={viewAsUid}/>
-                        </div>
-                        <div className="flex shrink-0 gap-2">
-                          <button
-                            type="button"
-                            title={
-                              readOnly
-                                ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน"
-                                : undefined
-                            }
-                            disabled={readOnly || entry.id.endsWith("_preview")}
-                            onClick={() => {
-                              setEditingExpenseId(entry.id);
-                              setExpenseDraft({
-                                activityId: entry.activityId,
-                                allocationId: entry.allocationId,
-                                date: entry.date,
-                                category: entry.category,
-                                account: entry.account || "",
-                                description: entry.description,
-                                expenseType: entry.expenseType,
-                                amount: money(entry.amount),
-                                documentNo: entry.documentNo,
-                                attachment: entry.attachment,
-                              });
-                              setError("");
-                            }}
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-blue-600 disabled:opacity-40 dark:border-slate-700"
+                      <summary
+                        data-tour={
+                          index === 0 ? "project-expense-list" : undefined
+                        }
+                        className="cursor-pointer text-sm font-semibold text-slate-700 dark:text-slate-200"
+                      >
+                        ค่าใช้จ่าย {entries.length} รายการ · รวม{" "}
+                        {money(
+                          entries.reduce((sum, entry) => sum + entry.amount, 0),
+                        )}{" "}
+                        บาท
+                      </summary>
+                      {entries.length ? (
+                        entries.map((entry) => (
+                          <div
+                            key={entry.id}
+                            data-project-expense
+                            className="mt-3 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700"
                           >
-                            <Pencil size={14} />
-                            แก้ไข
-                          </button>
-                          <button
-                            type="button"
-                            title={
-                              readOnly
-                                ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน"
-                                : undefined
-                            }
-                            disabled={
-                              readOnly ||
-                              saving ||
-                              entry.id.endsWith("_preview")
-                            }
-                            onClick={() => void removeExpense(entry)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs font-semibold text-rose-600 disabled:opacity-40 dark:border-rose-900"
-                          >
-                            <Trash2 size={14} />
-                            ลบ
-                          </button>
-                        </div>
-                      </div>
-                      </div>
-                      {entry.attachment&&<div className="mt-2">
-                        {entry.attachment && (
-                          <button
-                            type="button"
-                            onClick={() => void openExpenseAttachment(entry)}
-                            className="inline-flex min-w-0 items-center gap-1 text-xs font-semibold text-blue-600"
-                          >
-                            <Paperclip size={14} />
-                            <span className="max-w-44 truncate">
-                              {entry.attachment.name}
-                            </span>
-                          </button>
-                        )}
-                      </div>}
-                    </div>
-                    )):<p className="mt-3 text-sm text-slate-500">{sourceFilter?"ไม่พบค่าใช้จ่ายต้นทางที่ตรงกับวันที่และประเภทเงิน":"ยังไม่มีค่าใช้จ่ายในกิจกรรมนี้"}</p>}
-                  </details>
-                </ActivityBalanceCard>;
+                            <div className="flex items-start justify-between gap-3">
+                              <span className="text-xs text-slate-500">
+                                {entry.date}
+                              </span>
+                              <strong className="shrink-0 whitespace-nowrap tabular-nums text-rose-600 dark:text-rose-400">
+                                − {money(entry.amount)} บาท
+                              </strong>
+                            </div>
+                            <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-start md:justify-between md:gap-x-4 md:gap-y-1">
+                              <div className="w-full min-w-0 md:w-auto md:flex-1">
+                                <p className="mt-2 break-words font-semibold">
+                                  {entry.description}
+                                  <span className="ml-2 inline-block rounded-lg bg-violet-50 px-2 py-1 text-xs font-medium text-violet-700 dark:bg-violet-950 dark:text-violet-300">
+                                    {expenseTypeLabel(entry.expenseType)}
+                                  </span>
+                                </p>
+                                <p className="mt-1 text-xs text-slate-500">
+                                  {entry.category} ·{" "}
+                                  {entry.account === "cash"
+                                    ? "เงินสด"
+                                    : entry.account === "bank"
+                                      ? "เงินฝากธนาคาร"
+                                      : entry.account === "government"
+                                        ? "เงินฝากส่วนราชการผู้เบิก"
+                                        : "ยังไม่เชื่อมทะเบียนรายจ่าย · กดแก้ไขเพื่อเลือกช่องทาง"}
+                                </p>
+                              </div>
+                              <div className="flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-slate-200 pt-3 dark:border-slate-700 md:ml-auto md:w-auto md:justify-end md:border-0 md:pt-0">
+                                <div className="min-w-0 text-right">
+                                  <TransactionAuthorLine
+                                    entry={entry}
+                                    viewAsUid={viewAsUid}
+                                  />
+                                </div>
+                                <div className="flex shrink-0 gap-2">
+                                  <button
+                                    type="button"
+                                    title={
+                                      readOnly
+                                        ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน"
+                                        : undefined
+                                    }
+                                    disabled={
+                                      readOnly || entry.id.endsWith("_preview")
+                                    }
+                                    onClick={() => {
+                                      setEditingExpenseId(entry.id);
+                                      setExpenseDraft({
+                                        activityId: entry.activityId,
+                                        allocationId: entry.allocationId,
+                                        date: entry.date,
+                                        category: entry.category,
+                                        account: entry.account || "",
+                                        description: entry.description,
+                                        expenseType: entry.expenseType,
+                                        amount: money(entry.amount),
+                                        documentNo: entry.documentNo,
+                                        attachment: entry.attachment,
+                                      });
+                                      setError("");
+                                    }}
+                                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-blue-600 disabled:opacity-40 dark:border-slate-700"
+                                  >
+                                    <Pencil size={14} />
+                                    แก้ไข
+                                  </button>
+                                  <button
+                                    type="button"
+                                    title={
+                                      readOnly
+                                        ? "แพ็กเกจหมดอายุ กรุณาต่ออายุเพื่อใช้งาน"
+                                        : undefined
+                                    }
+                                    disabled={
+                                      readOnly ||
+                                      saving ||
+                                      entry.id.endsWith("_preview")
+                                    }
+                                    onClick={() => void removeExpense(entry)}
+                                    className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs font-semibold text-rose-600 disabled:opacity-40 dark:border-rose-900"
+                                  >
+                                    <Trash2 size={14} />
+                                    ลบ
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                            {entry.attachment && (
+                              <div className="mt-2">
+                                {entry.attachment && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void openExpenseAttachment(entry)
+                                    }
+                                    className="inline-flex min-w-0 items-center gap-1 text-xs font-semibold text-blue-600"
+                                  >
+                                    <Paperclip size={14} />
+                                    <span className="max-w-44 truncate">
+                                      {entry.attachment.name}
+                                    </span>
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        ))
+                      ) : (
+                        <p className="mt-3 text-sm text-slate-500">
+                          {sourceFilter
+                            ? "ไม่พบค่าใช้จ่ายต้นทางที่ตรงกับวันที่และประเภทเงิน"
+                            : "ยังไม่มีค่าใช้จ่ายในกิจกรรมนี้"}
+                        </p>
+                      )}
+                    </details>
+                  </ActivityBalanceCard>
+                );
               })}
-              {!selected.activities.length&&<p className="text-sm text-slate-500">ยังไม่มีกิจกรรม</p>}
+              {!selected.activities.length && (
+                <p className="text-sm text-slate-500">ยังไม่มีกิจกรรม</p>
+              )}
             </div>
           </section>
         </div>
@@ -1251,9 +1440,7 @@ export default function ProjectWorkspacePage() {
                     className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                   >
                     <option value="departments">แยกตามฝ่าย</option>
-                    <option value="funds">
-                      รายละเอียดประเภทเงิน
-                    </option>
+                    <option value="funds">รายละเอียดประเภทเงิน</option>
                   </select>
                 </label>
               </div>
@@ -1471,39 +1658,65 @@ export default function ProjectWorkspacePage() {
               </button>
             </div>
           </section>
-          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+          <section
+            className={
+              isMobile
+                ? "tt-project-list"
+                : "overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
+            }
+          >
             {visible.length ? (
-              visible.map((project) => (
-                <button
-                  key={project.id}
-                  data-tour={
-                    project.id === visible[0]?.id ? "project-open" : undefined
-                  }
-                  type="button"
-                  onClick={() => setSelectedId(project.id)}
-                  className="grid w-full gap-2 border-b border-slate-100 p-4 text-left hover:bg-blue-50 dark:border-slate-800 dark:hover:bg-blue-950/30 lg:grid-cols-[minmax(0,1fr)_7rem_16rem] lg:items-center"
-                >
-                  <div>
-                    <p className="font-semibold">{project.name}</p>
-                    <p className="mt-1 text-sm text-slate-500">
-                      {project.department || "ไม่ระบุฝ่าย"} ·{" "}
-                      {project.owner || "ยังไม่ระบุผู้รับผิดชอบ"}
-                    </p>
+              visible.map((project) =>
+                isMobile ? (
+                  <div
+                    key={project.id}
+                    data-tour={
+                      project.id === visible[0]?.id ? "project-open" : undefined
+                    }
+                  >
+                    <ProjectFinanceCard
+                      title={project.name}
+                      department={project.department || "ไม่ระบุฝ่าย"}
+                      responsible={project.owner || "ยังไม่ระบุผู้รับผิดชอบ"}
+                      activityCount={project.activities.length}
+                      budget={projectBudget(project)}
+                      spent={spent(project.id)}
+                      remaining={projectBudget(project) - spent(project.id)}
+                      onClick={() => setSelectedId(project.id)}
+                    />
                   </div>
-                  <span className="text-sm text-slate-500">
-                    {project.activities.length} กิจกรรม
-                  </span>
-                  <span className="lg:text-right">
-                    <strong className="block tabular-nums text-blue-700 dark:text-blue-300">
-                      วงเงิน {money(projectBudget(project))} บาท
-                    </strong>
-                    <small className="mt-1 block text-slate-500">
-                      ใช้แล้ว {money(spent(project.id))} · คงเหลือ{" "}
-                      {money(projectBudget(project) - spent(project.id))} บาท
-                    </small>
-                  </span>
-                </button>
-              ))
+                ) : (
+                  <button
+                    key={project.id}
+                    data-tour={
+                      project.id === visible[0]?.id ? "project-open" : undefined
+                    }
+                    type="button"
+                    onClick={() => setSelectedId(project.id)}
+                    className="grid w-full gap-2 border-b border-slate-100 p-4 text-left hover:bg-blue-50 dark:border-slate-800 dark:hover:bg-blue-950/30 lg:grid-cols-[minmax(0,1fr)_7rem_16rem] lg:items-center"
+                  >
+                    <div>
+                      <p className="font-semibold">{project.name}</p>
+                      <p className="mt-1 text-sm text-slate-500">
+                        {project.department || "ไม่ระบุฝ่าย"} ·{" "}
+                        {project.owner || "ยังไม่ระบุผู้รับผิดชอบ"}
+                      </p>
+                    </div>
+                    <span className="text-sm text-slate-500">
+                      {project.activities.length} กิจกรรม
+                    </span>
+                    <span className="lg:text-right">
+                      <strong className="block tabular-nums text-blue-700 dark:text-blue-300">
+                        วงเงิน {money(projectBudget(project))} บาท
+                      </strong>
+                      <small className="mt-1 block text-slate-500">
+                        ใช้แล้ว {money(spent(project.id))} · คงเหลือ{" "}
+                        {money(projectBudget(project) - spent(project.id))} บาท
+                      </small>
+                    </span>
+                  </button>
+                ),
+              )
             ) : (
               <p className="p-10 text-center text-slate-500">
                 {yearProjects.length
@@ -1602,216 +1815,240 @@ export default function ProjectWorkspacePage() {
             >
               <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200 p-4 dark:border-slate-700 sm:px-6">
                 <h3 className="min-w-0 break-words text-xl font-bold">
-                  {editingExpenseId ? "แก้ไขค่าใช้จ่ายกิจกรรม" : "เพิ่มค่าใช้จ่ายกิจกรรม"} · {expenseActivity?.name || "ไม่พบกิจกรรม"}
+                  {editingExpenseId
+                    ? "แก้ไขค่าใช้จ่ายกิจกรรม"
+                    : "เพิ่มค่าใช้จ่ายกิจกรรม"}{" "}
+                  · {expenseActivity?.name || "ไม่พบกิจกรรม"}
                 </h3>
-                <button type="button" disabled={saving} onClick={()=>{setExpenseDraft(null);setEditingExpenseId(null);setError("");}} className={`${button} shrink-0 border border-slate-200 dark:border-slate-700`}><X size={17}/>ปิด</button>
-              </div>
-              <div data-expense-form-body className="min-h-0 overflow-y-auto p-4 sm:px-6">
-              <div className="grid gap-x-5 gap-y-3 md:grid-cols-2">
-                <label className="block min-w-0">
-                  วันที่
-                  <div className="mt-1">
-                  <ThaiDatePicker
-                    fullWidth
-                    value={expenseDraft.date}
-                    onChange={(date) =>
-                      setExpenseDraft({ ...expenseDraft, date })
-                    }
-                  />
-                  </div>
-                </label>
-                <label
-                  data-tour="project-expense-amount"
-                  className="block min-w-0"
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => {
+                    setExpenseDraft(null);
+                    setEditingExpenseId(null);
+                    setError("");
+                  }}
+                  className={`${button} shrink-0 border border-slate-200 dark:border-slate-700`}
                 >
-                  จำนวนเงิน
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    autoComplete="off"
-                    aria-label="จำนวนเงิน"
-                    value={expenseDraft.amount}
-                    onChange={(event) =>
-                      setExpenseDraft({
-                        ...expenseDraft,
-                        amount: formatMoneyInput(event.target.value),
-                      })
-                    }
-                    className={input}
-                  />
-                </label>
-                <label className="block min-w-0">
-                  จ่ายจากแหล่งเงิน
-                  <select
-                    value={expenseDraft.allocationId}
-                    onChange={(event) => {
-                      const allocation = expenseActivity?.allocations.find(
-                        (item) => item.id === event.target.value,
-                      );
-                      setExpenseDraft({
-                        ...expenseDraft,
-                        allocationId: event.target.value,
-                        category: allocation?.category || "",
-                      });
-                    }}
-                    className={input}
-                  >
-                    {expenseActivity?.allocations.map((allocation) => (
-                      <option key={allocation.id} value={allocation.id}>
-                        {allocation.category ||
-                          allocation.sourceLabel ||
-                          "ยังไม่เลือกประเภทเงิน"}{" "}
-                        · {money(allocation.budget)} บาท
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {expenseAllocation && !expenseAllocation.category && (
+                  <X size={17} />
+                  ปิด
+                </button>
+              </div>
+              <div
+                data-expense-form-body
+                className="min-h-0 overflow-y-auto p-4 sm:px-6"
+              >
+                <div className="grid gap-x-5 gap-y-3 md:grid-cols-2">
                   <label className="block min-w-0">
-                    ประเภทเงินในรายงาน
-                    <select
-                      value={expenseDraft.category}
+                    วันที่
+                    <div className="mt-1">
+                      <ThaiDatePicker
+                        fullWidth
+                        value={expenseDraft.date}
+                        onChange={(date) =>
+                          setExpenseDraft({ ...expenseDraft, date })
+                        }
+                      />
+                    </div>
+                  </label>
+                  <label
+                    data-tour="project-expense-amount"
+                    className="block min-w-0"
+                  >
+                    จำนวนเงิน
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      autoComplete="off"
+                      aria-label="จำนวนเงิน"
+                      value={expenseDraft.amount}
                       onChange={(event) =>
                         setExpenseDraft({
                           ...expenseDraft,
-                          category: event.target.value,
+                          amount: formatMoneyInput(event.target.value),
                         })
                       }
                       className={input}
+                    />
+                  </label>
+                  <label className="block min-w-0">
+                    จ่ายจากแหล่งเงิน
+                    <select
+                      value={expenseDraft.allocationId}
+                      onChange={(event) => {
+                        const allocation = expenseActivity?.allocations.find(
+                          (item) => item.id === event.target.value,
+                        );
+                        setExpenseDraft({
+                          ...expenseDraft,
+                          allocationId: event.target.value,
+                          category: allocation?.category || "",
+                        });
+                      }}
+                      className={input}
                     >
-                      <option value="">เลือกประเภทเงิน</option>
-                      {categories.map((category) => (
-                        <option key={category} value={category}>
-                          {category}
+                      {expenseActivity?.allocations.map((allocation) => (
+                        <option key={allocation.id} value={allocation.id}>
+                          {allocation.category ||
+                            allocation.sourceLabel ||
+                            "ยังไม่เลือกประเภทเงิน"}{" "}
+                          · {money(allocation.budget)} บาท
                         </option>
                       ))}
                     </select>
                   </label>
-                )}
-                <label className="block min-w-0">
-                  จ่ายจากช่องทาง
-                  <select
-                    value={expenseDraft.account}
-                    onChange={(event) =>
-                      setExpenseDraft({
-                        ...expenseDraft,
-                        account: event.target.value as ExpenseDraft["account"],
-                      })
-                    }
-                    className={input}
-                  >
-                    <option value="">เลือกช่องทางที่หักยอด</option>
-                    <option value="cash">เงินสด</option>
-                    <option value="bank">เงินฝากธนาคาร</option>
-                    <option value="government">เงินฝากส่วนราชการผู้เบิก</option>
-                  </select>
-                </label>
-                <label className="block min-w-0 md:col-span-2">
-                  งบประมาณจำแนกตามรายจ่าย
-                  <select
-                    aria-label="งบประมาณจำแนกตามรายจ่าย"
-                    value={expenseDraft.expenseType || ""}
-                    onChange={(event) =>
-                      setExpenseDraft({
-                        ...expenseDraft,
-                        expenseType:
-                          (event.target.value as ExpenseType) || undefined,
-                      })
-                    }
-                    className={input}
-                    required
-                  >
-                    <option value="" disabled>
-                      เลือกประเภทรายจ่าย
-                    </option>
-                    {expenseTypes.map((item) => (
-                      <option key={item.value} value={item.value}>
-                        {item.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="block min-w-0">
-                  รายการค่าใช้จ่าย
-                  <input
-                    value={expenseDraft.description}
-                    onChange={(event) =>
-                      setExpenseDraft({
-                        ...expenseDraft,
-                        description: event.target.value,
-                      })
-                    }
-                    className={input}
-                  />
-                </label>
-                <label className="block min-w-0">
-                  เลขที่เอกสาร (ถ้ามี)
-                  <input
-                    value={expenseDraft.documentNo}
-                    onChange={(event) =>
-                      setExpenseDraft({
-                        ...expenseDraft,
-                        documentNo: event.target.value,
-                      })
-                    }
-                    className={input}
-                  />
-                </label>
-                <div className="min-w-0 md:col-span-2">
-                  <label className="block text-sm font-semibold">
-                    เอกสารแนบ (ถ้ามี)
-                    <input
-                      type="file"
-                      accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx"
-                      onChange={(event) => {
-                        void attachExpenseFile(event.target.files?.[0]);
-                        event.target.value = "";
-                      }}
-                      className={`${input} text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-blue-50 file:px-3 file:py-1.5 file:font-semibold file:text-blue-700 dark:file:bg-blue-950 dark:file:text-blue-200`}
-                    />
-                  </label>
-                  {expenseDraft.attachment && (
-                    <div className="mt-2 flex items-center gap-2 text-sm">
-                      <Paperclip size={16} />
-                      <span className="min-w-0 truncate">
-                        {expenseDraft.attachment.name}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
+                  {expenseAllocation && !expenseAllocation.category && (
+                    <label className="block min-w-0">
+                      ประเภทเงินในรายงาน
+                      <select
+                        value={expenseDraft.category}
+                        onChange={(event) =>
                           setExpenseDraft({
                             ...expenseDraft,
-                            attachment: undefined,
+                            category: event.target.value,
                           })
                         }
-                        className="shrink-0 font-semibold text-rose-600"
+                        className={input}
                       >
-                        นำออก
-                      </button>
-                    </div>
+                        <option value="">เลือกประเภทเงิน</option>
+                        {categories.map((category) => (
+                          <option key={category} value={category}>
+                            {category}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
                   )}
+                  <label className="block min-w-0">
+                    จ่ายจากช่องทาง
+                    <select
+                      value={expenseDraft.account}
+                      onChange={(event) =>
+                        setExpenseDraft({
+                          ...expenseDraft,
+                          account: event.target
+                            .value as ExpenseDraft["account"],
+                        })
+                      }
+                      className={input}
+                    >
+                      <option value="">เลือกช่องทางที่หักยอด</option>
+                      <option value="cash">เงินสด</option>
+                      <option value="bank">เงินฝากธนาคาร</option>
+                      <option value="government">
+                        เงินฝากส่วนราชการผู้เบิก
+                      </option>
+                    </select>
+                  </label>
+                  <label className="block min-w-0 md:col-span-2">
+                    งบประมาณจำแนกตามรายจ่าย
+                    <select
+                      aria-label="งบประมาณจำแนกตามรายจ่าย"
+                      value={expenseDraft.expenseType || ""}
+                      onChange={(event) =>
+                        setExpenseDraft({
+                          ...expenseDraft,
+                          expenseType:
+                            (event.target.value as ExpenseType) || undefined,
+                        })
+                      }
+                      className={input}
+                      required
+                    >
+                      <option value="" disabled>
+                        เลือกประเภทรายจ่าย
+                      </option>
+                      {expenseTypes.map((item) => (
+                        <option key={item.value} value={item.value}>
+                          {item.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block min-w-0">
+                    รายการค่าใช้จ่าย
+                    <input
+                      value={expenseDraft.description}
+                      onChange={(event) =>
+                        setExpenseDraft({
+                          ...expenseDraft,
+                          description: event.target.value,
+                        })
+                      }
+                      className={input}
+                    />
+                  </label>
+                  <label className="block min-w-0">
+                    เลขที่เอกสาร (ถ้ามี)
+                    <input
+                      value={expenseDraft.documentNo}
+                      onChange={(event) =>
+                        setExpenseDraft({
+                          ...expenseDraft,
+                          documentNo: event.target.value,
+                        })
+                      }
+                      className={input}
+                    />
+                  </label>
+                  <div className="min-w-0 md:col-span-2">
+                    <label className="block text-sm font-semibold">
+                      เอกสารแนบ (ถ้ามี)
+                      <input
+                        type="file"
+                        accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx"
+                        onChange={(event) => {
+                          void attachExpenseFile(event.target.files?.[0]);
+                          event.target.value = "";
+                        }}
+                        className={`${input} text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-blue-50 file:px-3 file:py-1.5 file:font-semibold file:text-blue-700 dark:file:bg-blue-950 dark:file:text-blue-200`}
+                      />
+                    </label>
+                    {expenseDraft.attachment && (
+                      <div className="mt-2 flex items-center gap-2 text-sm">
+                        <Paperclip size={16} />
+                        <span className="min-w-0 truncate">
+                          {expenseDraft.attachment.name}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpenseDraft({
+                              ...expenseDraft,
+                              attachment: undefined,
+                            })
+                          }
+                          className="shrink-0 font-semibold text-rose-600"
+                        >
+                          นำออก
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <div className="mt-4 rounded-xl bg-blue-50 p-3 text-sm text-blue-900 dark:bg-blue-950 dark:text-blue-200 sm:p-4">
+                  <p className="text-xs">
+                    ยอดก่อนรายการนี้:{" "}
+                    {currentReportBalance === undefined
+                      ? "ไม่มีข้อมูล"
+                      : `${money(currentReportBalance)} บาท`}
+                  </p>
+                  <p className="mt-2 border-t border-blue-200 pt-2 dark:border-blue-800">
+                    ยอดคงเหลือในรายงานหลังหัก (ประมาณการ):{" "}
+                    <strong
+                      className={`tabular-nums text-lg ${projectedBalance !== undefined && projectedBalance < 0 ? "text-rose-600 dark:text-rose-400" : "text-blue-700 dark:text-blue-200"}`}
+                    >
+                      {projectedBalance === undefined
+                        ? "ไม่มีข้อมูล"
+                        : `${money(projectedBalance)} บาท`}
+                    </strong>
+                  </p>
                 </div>
               </div>
-              <div className="mt-4 rounded-xl bg-blue-50 p-3 text-sm text-blue-900 dark:bg-blue-950 dark:text-blue-200 sm:p-4">
-                <p className="text-xs">
-                  ยอดก่อนรายการนี้:{" "}
-                  {currentReportBalance === undefined
-                    ? "ไม่มีข้อมูล"
-                    : `${money(currentReportBalance)} บาท`}
-                </p>
-                <p className="mt-2 border-t border-blue-200 pt-2 dark:border-blue-800">
-                  ยอดคงเหลือในรายงานหลังหัก (ประมาณการ):{" "}
-                  <strong
-                    className={`tabular-nums text-lg ${projectedBalance !== undefined && projectedBalance < 0 ? "text-rose-600 dark:text-rose-400" : "text-blue-700 dark:text-blue-200"}`}
-                  >
-                    {projectedBalance === undefined
-                      ? "ไม่มีข้อมูล"
-                      : `${money(projectedBalance)} บาท`}
-                  </strong>
-                </p>
-              </div>
-              </div>
-              <div data-expense-form-actions className="flex shrink-0 justify-end gap-2 border-t border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900 sm:px-6">
+              <div
+                data-expense-form-actions
+                className="flex shrink-0 justify-end gap-2 border-t border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900 sm:px-6"
+              >
                 <button
                   type="button"
                   onClick={() => {

@@ -56,7 +56,7 @@ export default function DailyReportSettingsPage() {
       {settings && !settings.canManage && <p className="mt-4 text-sm text-amber-600">ให้บัญชีหลักของโรงเรียนเปลี่ยนการตั้งค่านี้</p>}
       {readOnly && <p className="mt-4 text-sm text-amber-600">แพ็กเกจหมดอายุ ดูการตั้งค่าได้อย่างเดียว</p>}
       {notice && <p role="status" className="mt-4 text-sm text-emerald-600">{notice}</p>}
-      <button type="button" onClick={() => void save()} disabled={disabled || settings?.mode === mode} className="mt-6 rounded-xl bg-blue-600 px-5 py-3 font-semibold text-white disabled:cursor-not-allowed disabled:bg-slate-300 dark:disabled:bg-slate-700">{busy ? "กำลังบันทึก…" : "บันทึกการตั้งค่า"}</button>
+      <button type="button" onClick={() => void save()} disabled={disabled || (settings?.mode === mode && Boolean(settings.enabledFrom || (Date.parse(settings.updatedAt||'')>0)))} className="mt-6 rounded-xl bg-blue-600 px-5 py-3 font-semibold text-white disabled:cursor-not-allowed disabled:bg-slate-300 dark:disabled:bg-slate-700">{busy ? "กำลังบันทึก…" : "บันทึกการตั้งค่า"}</button>
     </section>
   </main>;
 }

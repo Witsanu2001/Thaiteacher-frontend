@@ -1,8 +1,22 @@
+import FinanceFormBuilder, {type FinanceFormItem} from "../../shared/components/FinanceFormBuilder";
+import {formItems,mergeForm,importedForm,rowId} from "./const/financeFormAdapter";
+import {writeAppState} from "../../config/services/app-state.service";
+import NavigationIcon from "../../shared/components/NavigationIcon";
+import {useExportQuota} from "../../shared/components/ExportQuota";
+import MobileBottomNavigation from "../MobileDashboard/components/BottomNavigation";
+import MobileDashboard from "../MobileDashboard/ThaiTeacherMobileDashboard";
+import useMobileViewport from "../MobileDashboard/useMobileViewport";
+import useMobileBudgetDrafts from "./const/useMobileBudgetDrafts";
+import MobileBottomSheet from "../MobileDashboard/components/BottomSheet";
+import BrandLogo from "../../shared/components/BrandLogo";
+import HeaderActions from "../../shared/components/HeaderActions";
+import {menuConfig} from "../../shared/menu";
+import UserManualUrl from "../../assets/ThaiTeacher_Manual.pdf";
 import {useActorDisplayName} from "../../shared/ActorDisplayNames";
 import {budgetTransactionLink} from "./const/budgetTransactionLink";
 import {isBudgetContentChange,latestAmountChange} from "./const/inlineBudgetHistory";
 import {loadBudgetHistory,type BudgetHistoryEvent} from "../../config/services/budget-history.service";
-import {insertTemplateRow,moveTemplateRow,templateRows,applyReportTemplate,restoreMissingOtherRows,type TemplateDraftRow} from "./const/reportTemplate";
+import {restoreMissingOtherRows,type TemplateDraftRow} from "./const/reportTemplate";
 import {ListSkeleton} from "../../shared/components/LoadingSkeleton";
 import PageSkeleton from "../../shared/components/LoadingSkeleton";
 import ModalPortal from "../../shared/components/ModalPortal";
@@ -21,7 +35,7 @@ import {
 } from "react";
 import axios from "axios";
 import {
-  getDailyReportSettings,
+  getDailyReportSettings, saveDailyReportSettings,
   type DailyReportMode,
 } from "../../config/services/daily-report-settings.service";
 import type { User } from "firebase/auth";
@@ -43,7 +57,7 @@ import {
 import {
   X,
   GraduationCap,
-  Eye,
+  FileText,
   Pencil,
   FileSpreadsheet,
   Wallet,
@@ -143,26 +157,38 @@ export default function SchoolFinancePage({
   aiAllowed?: boolean;
 }) {
   const actorDisplayName=useActorDisplayName();
+  const isMobile=useMobileViewport();
+  const mobileUnsaved=useRef(false);
   const { pathname } = useLocation();
   const active = pageFromPath(pathname);
   const [projectCount, setProjectCount] = useState<number>();
   const readOnly = useFinanceReadOnly();
+  const quota=useExportQuota();
   const [dailyReportMode, setDailyReportMode] =
     useState<DailyReportMode>("manual");
+  const [needsDailySetup,setNeedsDailySetup]=useState(false);
+  const [canManageDailySettings,setCanManageDailySettings]=useState(false);
+  const [editingDailySetup,setEditingDailySetup]=useState(false);
+  const [dailySetupChoice,setDailySetupChoice]=useState<DailyReportMode|''>('');
+  const [dailySetupBusy,setDailySetupBusy]=useState(false);
+  const [dailySetupError,setDailySetupError]=useState('');
+  const dailySetupLock=useRef(false);
   useEffect(() => {
     if (!user || demo) return;
     let active = true;
     void getDailyReportSettings(user, viewAsUid)
       .then((value) => {
-        if (active) setDailyReportMode(value.mode);
+        if (active) {setDailyReportMode(value.mode);setCanManageDailySettings(value.canManage);setNeedsDailySetup(value.canManage&&!value.enabledFrom&&!(Date.parse(value.updatedAt||'')>0));}
       })
       .catch(() => {
         /* Reports remain usable if settings are unavailable. */
       });
-    const changed = (event: Event) =>
+    const changed = (event: Event) => {
+      setNeedsDailySetup(false);
       setDailyReportMode(
         (event as CustomEvent<{ mode: DailyReportMode }>).detail.mode,
       );
+    };
     window.addEventListener("daily-report-settings-changed", changed);
     return () => {
       active = false;
@@ -230,12 +256,12 @@ export default function SchoolFinancePage({
   useEffect(() => {
     if (dailyReportMode !== "automatic" || demo) return;
     let lastDay = today();
-    setDate(lastDay);
+    if(!mobileUnsaved.current)setDate(lastDay);
     setSelectedFiscalYear(currentFiscalYear());
     let timer: ReturnType<typeof setTimeout>;
     const checkDay = () => {
       const day = today();
-      if (day !== lastDay) {
+      if (day !== lastDay && !mobileUnsaved.current) {
         lastDay = day;
         setDate(day);
         setSelectedFiscalYear(currentFiscalYear());
@@ -266,8 +292,6 @@ export default function SchoolFinancePage({
   const [pendingImport, setPendingImport] = useState<Awaited<
     ReturnType<typeof readDailyWorkbook>
   > | null>(null);
-  const [templateImport,setTemplateImport]=useState<Awaited<ReturnType<typeof readDailyWorkbook>>|null>(null);
-  const [templateSheet,setTemplateSheet]=useState(0);
   const [importing, setImporting] = useState(false);
   const [reportLoading, setReportLoading] = useState(true);
   const [syncError, setSyncError] = useFeedbackState("error");
@@ -510,6 +534,7 @@ export default function SchoolFinancePage({
     index: number,
     field: "cash" | "bank" | "government" | "note",
   ) => {
+    if (mobileUnsaved.current) {setSyncError("กรุณาบันทึกหรือทิ้งร่างจากมือถือก่อนแก้ไขช่องอื่น");return;}
     if (readOnly || !report) return;
     setRows(report.rows.map((row) => ({ ...row })));
     setCellEdit({ index, field });
@@ -626,7 +651,10 @@ export default function SchoolFinancePage({
     setCarryOpen(true);
   };
   const confirmCarryForward = async () => {
-    if (!school || !carryTarget || carryExists || savingReport) return;
+    if (readOnly || !school || !carryTarget || carryExists || savingReport || dailySetupLock.current) return;
+    const setupRequired = !demo && !viewAsUid && canManageDailySettings && (needsDailySetup || editingDailySetup);
+    if (setupRequired && (!user || !dailySetupChoice)) return;
+    dailySetupLock.current = true;
     let template: Row[] | null = null;
     try {
       template = JSON.parse(
@@ -655,6 +683,19 @@ export default function SchoolFinancePage({
     );
     try {
       setSavingReport(true);
+      if (setupRequired && user && dailySetupChoice) {
+        setDailySetupBusy(true);
+        setDailySetupError('');
+        try {
+          await saveDailyReportSettings(user, dailySetupChoice, viewAsUid);
+          setDailyReportMode(dailySetupChoice);
+          setNeedsDailySetup(false);
+          setEditingDailySetup(false);
+        } catch {
+          setDailySetupError('บันทึกการตั้งค่าไม่สำเร็จ กรุณาลองใหม่');
+          return;
+        }
+      }
       await saveReports([{ date: carryTarget, rows: newRows }]);
       cacheSchools(next);
       setSchools(next);
@@ -670,6 +711,8 @@ export default function SchoolFinancePage({
       );
     } finally {
       setSavingReport(false);
+      setDailySetupBusy(false);
+      dailySetupLock.current = false;
     }
   };
   const [importSheetIndex,setImportSheetIndex]=useState(0);
@@ -756,10 +799,43 @@ export default function SchoolFinancePage({
     }),
     { cash: 0, bank: 0, government: 0 },
   );
+  const mobileDraft = useMobileBudgetDrafts({report,readOnly,save:async(updatedRows)=>{
+    if(!report||!school||savingReport)throw new Error('กำลังบันทึก กรุณารอสักครู่');
+    setSavingReport(true);
+    try {
+      await saveReports([{date:report.date,rows:updatedRows}]);
+      const next=schools.map((item,index)=>index===schoolIndex?{...item,reports:item.reports.map(day=>day.date===report.date?{...day,rows:updatedRows}:day)}:item);
+      cacheSchools(next);setSchools(next);setRows(updatedRows);
+    } catch(e){throw new Error(reportSaveError(e,'บันทึกขึ้นระบบไม่ได้ ร่างยังอยู่ กรุณาตรวจการเชื่อมต่อแล้วลองใหม่'),{cause:e})}
+    finally{setSavingReport(false)}
+  }});
+  useEffect(()=>{mobileUnsaved.current=mobileDraft.dirty||mobileDraft.saving},[mobileDraft.dirty,mobileDraft.saving]);
+  const mobileOverview=isMobile&&active==='ภาพรวมงบประมาณ';
+  useEffect(()=>{if(isMobile)document.documentElement.dataset.mobileFinance='true';else delete document.documentElement.dataset.mobileFinance;return()=>{delete document.documentElement.dataset.mobileFinance}},[isMobile]);
+  const [mobileMenuOpen,setMobileMenuOpen]=useState(false);
+  const [mobileNewYear,setMobileNewYear]=useState<{year:string;carry:boolean;busy:boolean;error?:string}>();
+  const [mobileHistory,setMobileHistory]=useState<{title:string;events:BudgetHistoryEvent[];loading:boolean;error?:string;next?:string;index:number}>();
+  const mobileHistoryRequest=useRef(0);
+  const showMobileHistory=async(index:number,cursor?:string)=>{
+    if(!report)return;
+    const request=++mobileHistoryRequest.current;
+    setMobileHistory(previous=>({title:report.rows[index].name,events:cursor?previous?.events??[]:[],loading:true,index}));
+    if(!user||demo){setMobileHistory({title:report.rows[index].name,events:[],loading:false,index});return}
+    try{const value=await loadBudgetHistory(user,report.date,index,cursor,viewAsUid);if(request!==mobileHistoryRequest.current)return;setMobileHistory(previous=>({title:report.rows[index].name,events:[...(cursor?previous?.events??[]:[]),...value.events],loading:false,next:value.next,index}))}
+    catch{if(request===mobileHistoryRequest.current)setMobileHistory({title:report.rows[index].name,events:[],loading:false,error:'โหลดประวัติไม่สำเร็จ กรุณาลองใหม่',index})}
+  };
+  const mobileNavigate=(id:string)=>{
+    if(!mobileDraft.canSwitch())return;
+    if(id==='new-year'){setMobileNewYear({year:String(selectedFiscalYear+1),carry:true,busy:false});return}
+    if(id==='manual-pdf'){window.open(UserManualUrl,'_blank','noopener,noreferrer');return}
+    const events:Record<string,string>={'tour':'thaiteacher:start-tour','legal':'thaiteacher:open-legal','preferences':'thaiteacher:notification-settings','sign-out':'thaiteacher:request-sign-out'};
+    if(events[id]){window.dispatchEvent(new Event(events[id]));return}
+    if(id==='login'){onLogin?.();return}
+    onNavigate(id);
+  };
   const begin = (mode: "template" | "balance" = "template", fresh = false) => {
+    if(!mobileDraft.canSwitch())return;
     setFormMode(mode);
-    setTemplateImport(null);
-    setTemplateSheet(0);
     setName(initialSchoolName);
     setPendingImport(null);
     setImportMessage("");
@@ -782,7 +858,7 @@ export default function SchoolFinancePage({
           ? report.rows
           : exampleRows;
     setRows(
-      restoreMissingOtherRows(source).map((r) => ({ ...r, sourceIndex:mode==="template"&&report?report.rows.findIndex(row=>row.name===r.name):undefined, cash: 0, bank: 0, government: 0, note: "" })),
+      restoreMissingOtherRows(source).map((r,index) => ({ ...r, id:rowId(r,index), sourceIndex:mode==="template"&&report?report.rows.findIndex(row=>row.name===r.name):undefined, cash: 0, bank: 0, government: 0, note: "" })),
     );
     setReportDate(
       currentFiscalYear() === selectedFiscalYear
@@ -813,36 +889,34 @@ export default function SchoolFinancePage({
     window.addEventListener("thaiteacher:tour-step", showStep);
     return () => window.removeEventListener("thaiteacher:tour-step", showStep);
   });
+  const saveStructure = async (items:FinanceFormItem[]) => {
+    if(readOnly || savingReport || !school || (!user&&!demo))throw new Error('ไม่สามารถบันทึกแบบฟอร์มได้');
+    const original=report?.rows??rows;
+    const updatedRows=mergeForm(original,items);
+    setSavingReport(true);
+    try {
+      if(report){
+        await saveReports([{date:report.date,rows:updatedRows,structureOnly:true}]);
+        const next=schools.map((item,index)=>index===schoolIndex?{...item,reports:item.reports.map(day=>day.date===report.date?{...day,rows:updatedRows}:day)}:item);
+        cacheSchools(next);setSchools(next);
+      }
+      const key=`school-finance-template:${school.name}`;
+      const value=JSON.stringify(updatedRows.map(row=>({id:row.id,name:row.name,level:row.level,group:row.group,cash:0,bank:0,government:0,note:''})));
+      if(user&&!demo)await writeAppState(user,key,value,viewAsUid);
+      scopedStorage.setItem(key,value);
+      setOpen(false);
+    } finally {setSavingReport(false);}
+  };
+  const importStructure = async (file:File) => {
+    const imported=await readDailyWorkbook(file,{reportDate});
+    const sheets=imported.reports.map((sheet,index)=>({name:sheet.sourceSheet||`ชีต ${index+1}`,items:importedForm(sheet.rows,report?.rows??rows,()=>crypto.randomUUID())}));
+    if(!sheets.length)throw new Error('ไม่พบตารางต้นแบบในไฟล์ Excel');
+    return sheets.length===1?sheets[0].items:{sheets};
+  };
   const save = async () => {
     if(savingReport)return;
     if (!name.trim() || !rows.length || rows.some((r) => !r.name.trim())) {
       setError("กรอกชื่อโรงเรียนและชื่อประเภทเงินให้ครบ");
-      return;
-    }
-    if (formMode === "template") {
-      try {
-        const schoolName = name.trim();
-        if(report){
-          const updatedRows=applyReportTemplate(report.rows,rows);
-          setSavingReport(true);
-          await saveReports([{date:report.date,rows:updatedRows}]);
-          const next=schools.map((item,index)=>index===schoolIndex?{...item,reports:item.reports.map(day=>day.date===report.date?{...day,rows:updatedRows}:day)}:item);
-          cacheSchools(next);setSchools(next);
-        }
-        scopedStorage.setItem(
-          `school-finance-template:${schoolName}`,
-          JSON.stringify(templateRows(rows)),
-        );
-        if (!schools.some((item) => item.name === schoolName)) {
-          const next = [...schools, { name: schoolName, reports: [] }];
-          scopedStorage.setItem("school-finances-v2", JSON.stringify(next));
-          setSchools(next);
-          setSchoolIndex(next.length - 1);
-        }
-        setOpen(false);
-      } catch(error) {
-        setError(error instanceof Error?error.message:"บันทึกรายการไม่สำเร็จ กรุณาลองใหม่");
-      } finally {setSavingReport(false);}
       return;
     }
     const i = schools.findIndex((s) => s.name === name.trim());
@@ -887,6 +961,8 @@ export default function SchoolFinancePage({
     year: number,
     carryBalance: boolean,
   ): Promise<string | undefined> => {
+    if(!mobileDraft.canSwitch())return "กรุณาบันทึกการแก้ไขก่อนเปิดปีงบประมาณใหม่";
+    if(!Number.isInteger(year)||year<2500||year>2900)return "กรอกปีงบประมาณ พ.ศ. ให้ถูกต้อง";
     if (!school) return "กรุณาสร้างข้อมูลโรงเรียนก่อน";
     const firstDate = firstDayOfFiscalYear(year);
     const prior = school.reports.filter((item) => item.date < firstDate).at(-1);
@@ -948,30 +1024,52 @@ export default function SchoolFinancePage({
       );
     }
   };
+  const mobileNavItems=[{id:'new-year',label:'เปิดปีงบประมาณใหม่'},...new Map(menuConfig.filter(item=>(item.role==='teacher'||Boolean(viewAsUid))&&(aiAllowed||item.label!=='ผู้ช่วย AI')&&item.label!=='วันที่รายงาน'&&(item.label!=='สมาชิกโรงเรียน'||(!quota.free&&!demo&&!viewAsUid))).map(item=>[item.label,{id:item.label,label:item.label}])).values(),{id:'manual-pdf',label:'คู่มือการใช้งาน (PDF)'},{id:'tour',label:'สอนการใช้งาน'},{id:'preferences',label:'ตั้งค่าการแจ้งเตือน'},{id:'legal',label:'คุกกี้และข้อตกลง'},{id:demo?'login':'sign-out',label:demo?'เข้าสู่ระบบ':'ออกจากระบบ'}];
+  const mobilePrimaryIds=['ภาพรวมงบประมาณ','รายรับ–รายจ่าย','โครงการ'];
+  const mobileView=<>
+    <MobileDashboard schoolName={school?.name??initialSchoolName} fiscalYear={String(selectedFiscalYear)} fiscalYears={fiscalYears.map(String)} date={report?.date??date??today()}
+      balance={{...totals,total:totals.cash+totals.bank+totals.government}} movementCount={movementCount}
+      rows={(report?.rows??[]).map((row,index)=>({...row,id:String(index),group:undefined,headingOnly:row.group,editable:!readOnly}))}
+      drafts={mobileDraft.drafts} draftCount={Object.keys(mobileDraft.drafts).length} onDiscard={mobileDraft.discard} loading={reportLoading} savingId={savingReport?'report':undefined} error={mobileDraft.error||syncError} saveLabel="บันทึกการแก้ไขทั้งหมด"
+      theme={dark?'dark':'light'} logo={<BrandLogo className="ttm-real-logo"/>}
+      headerActions={<div className="ttm-header-actions"><HeaderActions aiAllowed={aiAllowed} demo={demo} dark={dark} onToggleDark={onToggleDark}/></div>}
+      activeNav="ภาพรวมงบประมาณ" primaryNavIds={['ภาพรวมงบประมาณ','รายรับ–รายจ่าย','โครงการ']}
+      navItems={mobileNavItems} hideNavigation={true} onOpenMenu={()=>setMobileMenuOpen(true)}
+      onYearChange={year=>{if(mobileDraft.canSwitch()){setSelectedFiscalYear(Number(year));setDate('')}}}
+      onDateChange={day=>{if(mobileDraft.canSwitch()){if(school?.reports.some(item=>item.date===day)){setSelectedFiscalYear(fiscalYearOf(day));setDate(day)}else{if(!readOnly){setSelectedDay(day);setCarryError('');setCarryOpen(true)}}}}}
+      onEditAmount={(id,field)=>{if(mobileDraft.canSwitch())openCell(Number(id),field)}}
+      onDraftChange={mobileDraft.change} onSaveRow={()=>void mobileDraft.commit()} onHistory={id=>void showMobileHistory(Number(id))}
+      automaticDays={dailyReportMode==='automatic'} onAddDay={()=>{if(mobileDraft.canSwitch())openCarryForward()}} onManageDates={()=>mobileNavigate('วันที่รายงาน')} onEditForm={()=>{if(mobileDraft.canSwitch())begin('template')}} onAutoDateSettings={()=>mobileNavigate('ตั้งค่าการใช้งาน')}
+      onPreview={()=>{if(mobileDraft.canSwitch()&&report)setPreviewChoiceOpen(true)}} onNavigate={mobileNavigate} onNotifications={()=>onNavigate('โปรไฟล์บัญชี')}
+      onThemeToggle={onToggleDark} onAI={aiAllowed?()=>mobileNavigate('ผู้ช่วย AI'):undefined}/>
+    {!report&&!reportLoading&&<div className="ttm-empty-action"><p>ยังไม่มีรายงานในปีงบประมาณนี้</p><button type="button" disabled={readOnly} onClick={()=>begin('balance',true)}>เริ่มต้นรายงาน</button></div>}
+  </>;
   return (
     <div
-      className={`flex min-h-0 flex-col overflow-hidden bg-gradient-to-br from-slate-50 via-blue-50/30 to-cyan-50/40 text-slate-800 dark:from-slate-950 dark:via-slate-950 dark:to-blue-950/20 dark:text-slate-100 print:h-auto print:overflow-visible print:bg-white print:text-black h-dvh`}
+      className={`${isMobile?"ttm-has-bottom-nav":""} flex min-h-0 flex-col overflow-hidden bg-gradient-to-br from-slate-50 via-blue-50/30 to-cyan-50/40 text-slate-800 dark:from-slate-950 dark:via-slate-950 dark:to-blue-950/20 dark:text-slate-100 print:h-auto print:overflow-visible print:bg-white print:text-black h-dvh`}
     >
-      <Header
+      {!mobileOverview&&<Header
         demo={demo}
         onLogin={onLogin}
         aiAllowed={aiAllowed}
         active={active}
-        subtitle={pathname.endsWith('/projects') && projectCount !== undefined ? `${projectCount} โครงการในปีงบประมาณ ${selectedFiscalYear}` : undefined}
+        subtitle={pathname.endsWith('/projects') && projectCount !== undefined ? `${projectCount} โครงการ` : undefined}
         schoolName={school?.name}
-        onMenu={onMenu}
+        onMenu={isMobile?()=>setMobileMenuOpen(true):onMenu}
         dark={dark}
         onToggleDark={onToggleDark}
         fiscalYear={selectedFiscalYear}
         fiscalYears={fiscalYears}
         onFiscalYearChange={(year) => {
+          if(!mobileDraft.canSwitch())return;
           setSelectedFiscalYear(year);
           setDate("");
         }}
         onCreateFiscalYear={createFiscalYear}
-      />
+      />}
+      {!mobileOverview&&mobileDraft.dirty&&<div className="ttm-draft-recovery"><span>มีการแก้ไขจากมือถือที่ยังไม่บันทึก {mobileDraft.error}</span><button type="button" disabled={mobileDraft.saving} onClick={()=>void mobileDraft.commit()}>บันทึกการแก้ไขทั้งหมด</button><button type="button" disabled={mobileDraft.saving} onClick={mobileDraft.discard}>ทิ้งการแก้ไข</button></div>}
       <main
-        className={`app-page min-h-0 flex-1 overscroll-contain print:hidden ${pathname.endsWith("/contact") || pathname.endsWith("/gimini-ai") ? "flex flex-col overflow-hidden" : "space-y-5 overflow-y-auto"}`}
+        className={`${mobileOverview?"ttm-overview-host":"app-page"} min-h-0 flex-1 overscroll-contain print:hidden ${pathname.endsWith("/contact") || pathname.endsWith("/gimini-ai") ? "flex flex-col overflow-hidden" : "space-y-5 overflow-y-auto"}`}
       >
         {tourActive && (
           <p
@@ -1047,7 +1145,7 @@ export default function SchoolFinancePage({
             onPreview: report ? () => setPreviewOpen(true) : undefined,
             onNavigate,
             onProjectCount: setProjectCount,
-            overview: (
+            overview: isMobile ? mobileView : (
               <>
                 {!report ? (
                   <section
@@ -1065,8 +1163,8 @@ export default function SchoolFinancePage({
                     </p>
                     <button
                       title={readOnly ? "แพ็กเกจหมดอายุ" : undefined}
-                      disabled={readOnly}
-                      onClick={()=>void confirmCarryForward()}
+                      disabled={readOnly || savingReport || reportLoading}
+                      onClick={openCarryForward}
                       className="mt-6 rounded-lg bg-blue-700 px-5 py-3 text-white"
                     >
                       {savingReport?"กำลังเริ่มใช้งาน…":"เริ่มใช้งาน"}
@@ -1120,26 +1218,26 @@ export default function SchoolFinancePage({
                       ].map(({ label, amount, Icon, tone, badge, line }) => (
                         <article
                           key={label}
-                          className={`group relative min-w-0 overflow-hidden rounded-2xl border p-5 shadow-sm motion-safe:transition-all motion-safe:duration-300 motion-safe:hover:-translate-y-1 hover:shadow-lg hover:shadow-blue-900/10 dark:hover:shadow-blue-950/30 ${tone}`}
+                          className={`group relative min-w-0 overflow-hidden rounded-2xl border p-4 shadow-sm motion-safe:transition-all motion-safe:duration-300 motion-safe:hover:-translate-y-1 hover:shadow-lg hover:shadow-blue-900/10 dark:hover:shadow-blue-950/30 ${tone}`}
                         >
                           <div
                             aria-hidden="true"
                             className={`absolute -right-9 -top-9 size-32 rounded-full opacity-30 blur-2xl ${line}`}
                           />
-                          <div className="relative flex items-start justify-between gap-3">
-                            <p className="min-h-10 text-sm font-medium leading-5 text-slate-600 dark:text-slate-300">
+                          <div className="relative flex items-center justify-between gap-3">
+                            <p className="text-sm font-medium leading-5 text-slate-600 dark:text-slate-300">
                               {label}
                             </p>
                             <span
-                              className={`grid size-11 shrink-0 place-items-center rounded-xl motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:rotate-6 motion-safe:group-hover:scale-110 ${badge}`}
+                              className={`grid size-9 shrink-0 place-items-center rounded-xl motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:rotate-6 motion-safe:group-hover:scale-110 ${badge}`}
                             >
-                              <Icon size={22} strokeWidth={1.8} />
+                              <Icon size={20} strokeWidth={1.8} />
                             </span>
                           </div>
-                          <strong className="relative mt-4 block break-words text-[clamp(1.35rem,2vw,1.85rem)] font-bold tracking-tight tabular-nums">
+                          <strong className="relative mt-2 block break-words text-[clamp(1.35rem,2vw,1.85rem)] font-bold tracking-tight tabular-nums">
                             ฿ <AnimatedNumber value={amount} format={money} />
                           </strong>
-                          <div className="relative mt-5 flex items-center gap-2 border-t border-slate-200/70 pt-3 text-xs text-slate-500 dark:border-slate-700/70 dark:text-slate-400">
+                          <div className="relative mt-3 flex items-center gap-2 border-t border-slate-200/70 pt-2 text-xs text-slate-500 dark:border-slate-700/70 dark:text-slate-400">
                             <span className={`size-1.5 rounded-full ${line}`} />{" "}
                             ณ วันที่ {thaiDate(report.date)}
                           </div>
@@ -1167,6 +1265,7 @@ export default function SchoolFinancePage({
                               value={report.date}
                               availableDates={yearReports.map((r) => r.date)}
                               onChange={(selected) => {
+                                if(!mobileDraft.canSwitch())return;
                                 setDate(selected);
                                 setImportMessage("");
                               }}
@@ -1186,7 +1285,7 @@ export default function SchoolFinancePage({
                             className="inline-flex h-12 min-w-40 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium motion-safe:transition-all hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-sm dark:border-slate-700 dark:bg-slate-900"
                           >
                             <Pencil size={16} />
-                            แก้ไขฟอร์ม
+                            จัดแบบเอกสาร
                           </button>
                           {dailyReportMode === "automatic" && (
                             <button
@@ -1216,11 +1315,12 @@ export default function SchoolFinancePage({
                           <button
                             data-tour="report-preview"
                             type="button"
+                            aria-label="ดูตัวอย่างเอกสาร"
+                            title="ดูตัวอย่างเอกสาร"
                             onClick={() => setPreviewChoiceOpen(true)}
-                            className="inline-flex h-12 min-w-40 items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 text-sm font-medium text-white shadow-sm motion-safe:transition-all hover:-translate-y-0.5 hover:bg-blue-800"
+                            className="inline-flex size-12 items-center justify-center rounded-xl bg-blue-700 text-white shadow-sm motion-safe:transition-all hover:-translate-y-0.5 hover:bg-blue-800"
                           >
-                            <Eye size={18} />
-                            Preview
+                            <FileText size={18} />
                           </button>
                         </div>
                       </div>
@@ -1454,6 +1554,18 @@ export default function SchoolFinancePage({
           <Outlet />
         </FinancePageProvider>}
       </main>
+      {isMobile&&<div className="ttm-nav-shell" data-theme={dark?'dark':'light'}>
+        <MobileBottomNavigation items={mobilePrimaryIds.map(id=>mobileNavItems.find(item=>item.id===id)!)} active={active} onNavigate={mobileNavigate} onMore={()=>setMobileMenuOpen(true)}/>
+      </div>}
+      {isMobile&&mobileMenuOpen&&<MobileBottomSheet theme={dark?'dark':'light'} title="เมนูทั้งหมด" onClose={()=>setMobileMenuOpen(false)}>{mobileNavItems.map(item=><button type="button" className="ttm-sheetitem" key={item.id} onClick={()=>{setMobileMenuOpen(false);mobileNavigate(item.id)}}><NavigationIcon id={item.id}/>{item.label}</button>)}</MobileBottomSheet>}
+      {mobileNewYear&&<MobileBottomSheet theme={dark?'dark':'light'} title="เปิดปีงบประมาณใหม่" onClose={()=>{if(!mobileNewYear.busy)setMobileNewYear(undefined)}}><form onSubmit={async(event)=>{event.preventDefault();const selected=mobileNewYear;setMobileNewYear({...selected,busy:true,error:undefined});const message=await createFiscalYear(Number(selected.year),selected.carry);if(message)setMobileNewYear({...selected,busy:false,error:message});else setMobileNewYear(undefined)}}><label className="ttm-note">ปีงบประมาณ พ.ศ.<input type="number" required min="2500" max="2900" value={mobileNewYear.year} onChange={event=>setMobileNewYear({...mobileNewYear,year:event.target.value})}/></label><label><input type="checkbox" checked={mobileNewYear.carry} onChange={event=>setMobileNewYear({...mobileNewYear,carry:event.target.checked})}/> ยกยอดจากปีที่ผ่านมา</label>{mobileNewYear.error&&<p role="alert">{mobileNewYear.error}</p>}<button type="submit" className="ttm-sheetitem" disabled={mobileNewYear.busy||readOnly}>เปิดปีงบประมาณ</button></form></MobileBottomSheet>}
+      {mobileHistory&&<MobileBottomSheet theme={dark?'dark':'light'} title={`ประวัติ ${mobileHistory.title}`} onClose={()=>{mobileHistoryRequest.current++;setMobileHistory(undefined)}}>
+        {mobileHistory.loading&&<p role="status">กำลังโหลดประวัติ...</p>}{mobileHistory.error&&<p role="alert">{mobileHistory.error}</p>}
+        {!mobileHistory.loading&&!mobileHistory.error&&!mobileHistory.events.length&&<p>ยังไม่มีประวัติรายการนี้</p>}
+        {mobileHistory.events.map(event=><article key={event.id} className="ttm-history-item"><b>{event.activity.actor.name||event.activity.actor.email}</b><p>{budgetActivityTime(event.activity.at)}</p>{event.changes.filter(change=>change.rowIndex===mobileHistory.index).map((change,i)=><p key={i}>{change.after?`เงินสด ${money(change.after.cash)} · ธนาคาร ${money(change.after.bank)} · ส่วนราชการ ${money(change.after.government)} · ${change.after.note??''}`:'ลบรายการ'}</p>)}</article>)}
+        {mobileHistory.error&&<button type="button" onClick={()=>void showMobileHistory(mobileHistory.index)}>ลองใหม่</button>}
+        {mobileHistory.next&&<button type="button" disabled={mobileHistory.loading} onClick={()=>void showMobileHistory(mobileHistory.index,mobileHistory.next)}>โหลดประวัติเพิ่ม</button>}
+      </MobileBottomSheet>}
       {previewChoiceOpen && school && report && (
         <Suspense
           fallback={
@@ -1497,9 +1609,14 @@ export default function SchoolFinancePage({
               aria-labelledby="cell-title"
               className={`w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl dark:bg-slate-900 ${tourActive ? "max-h-[calc(100dvh-300px)] overflow-y-auto" : ""}`}
             >
-              <h2 id="cell-title" className="text-lg font-semibold">
-                {rows[cellEdit.index].name}
-              </h2>
+              <div className="flex items-start justify-between gap-3">
+                <h2 id="cell-title" className="min-w-0 text-lg font-semibold">
+                  {rows[cellEdit.index].name}
+                </h2>
+                <button type="button" aria-label="ปิดหน้าต่างแก้ไขยอดเงิน" onClick={() => setCellEdit(null)} className="-mr-2 -mt-2 grid size-10 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800">
+                  <X size={20} />
+                </button>
+              </div>
               <p className="mt-1 text-sm text-slate-500">
                 {cellEdit.field === "note"
                   ? "แก้ไขหมายเหตุ"
@@ -1646,17 +1763,21 @@ export default function SchoolFinancePage({
               role="dialog"
               aria-modal="true"
               aria-labelledby="carry-title"
-              className={`w-full max-w-md rounded-2xl bg-white p-6 shadow-xl dark:bg-slate-900 ${tourActive ? "max-h-[calc(100dvh-300px)] overflow-y-auto" : ""}`}
+              className={`w-full max-w-2xl rounded-2xl bg-white p-6 shadow-xl dark:bg-slate-900 ${tourActive ? "max-h-[calc(100dvh-300px)] overflow-y-auto" : ""}`}
             >
               <h2 id="carry-title" className="text-xl font-semibold">
                 เพิ่มวันใหม่
               </h2>
               <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300">
-                เลือกวันที่ต้องการเพิ่ม
-                ระบบจะใช้ยอดคงเหลือจากวันก่อนหน้าล่าสุดเป็นค่าเริ่มต้น
-                จากนั้นแตะยอดในตารางเพื่อแก้ไขได้
-                หากไม่มีรายการเคลื่อนไหวก็ใช้ยอดเดิมได้เลย
+                เลือกวันที่ ระบบยกยอดล่าสุดให้
               </p>
+              {!demo&&!viewAsUid&&canManageDailySettings&&<section className="ttm-day-setup">
+                <p className="text-xs text-slate-500 dark:text-slate-400">เปลี่ยนภายหลังได้ที่ เพิ่มเติม → ตั้งค่าการใช้งาน</p>
+                {(needsDailySetup||editingDailySetup)?<>
+                  <fieldset disabled={dailySetupBusy} className="ttm-mode-options"><legend>รูปแบบการเพิ่มวัน</legend>{([['manual','เพิ่มวันเอง','กดเพิ่มวันเมื่อต้องการ'],['automatic','เพิ่มวันอัตโนมัติ','สร้างวันใหม่ให้ทุกวัน หลังบันทึกวันแรก']] as const).map(([value,label,description])=><label key={value}><input type="radio" name="first-report-mode" value={value} checked={dailySetupChoice===value} onChange={()=>setDailySetupChoice(value)}/><span><b>{label}</b><small>{description}</small></span></label>)}</fieldset>
+                  {dailySetupError&&<p role="alert" className="ttm-error">{dailySetupError}</p>}
+                </>:<p>{dailyReportMode==='automatic'?'เพิ่มวันอัตโนมัติ':'เพิ่มวันเอง'} · บันทึกไว้สำหรับโรงเรียนแล้ว <button type="button" onClick={()=>{setDailySetupChoice(dailyReportMode);setEditingDailySetup(true)}}>เปลี่ยน</button></p>}
+              </section>}
               <label className="mt-5 grid gap-2 text-sm font-medium">
                 วันที่ต้องการสร้างรายงาน
                 <ThaiDatePicker
@@ -1709,7 +1830,7 @@ export default function SchoolFinancePage({
                 <button
                   type="button"
                   disabled={
-                    !carryTarget || Boolean(carryExists) || savingReport
+                    readOnly || !carryTarget || Boolean(carryExists) || savingReport || dailySetupBusy || (canManageDailySettings && (needsDailySetup || editingDailySetup) && !dailySetupChoice)
                   }
                   onClick={confirmCarryForward}
                   className="rounded-lg bg-blue-700 px-4 py-2.5 text-white disabled:cursor-not-allowed disabled:opacity-40"
@@ -1721,7 +1842,11 @@ export default function SchoolFinancePage({
           </div>
         </ModalPortal>
       )}
-      {open && (
+      <FinanceFormBuilder open={open&&formMode==='template'} schoolName={school?.name??initialSchoolName}
+        items={formItems(rows)} theme={dark?'dark':'light'} loading={savingReport}
+        createId={()=>crypto.randomUUID()} onClose={()=>setOpen(false)} onSave={saveStructure}
+        onImportExcel={importStructure} canChange={(_before,after)=>{try{mergeForm(report?.rows??rows,after);return undefined}catch(error){return error instanceof Error?error.message:'โครงสร้างไม่ถูกต้อง'}}}/>
+      {open && formMode !== 'template' && (
         <ModalPortal>
           <div
             className={`fixed inset-0 z-50 bg-slate-950/70 p-3 backdrop-blur-sm ${tourActive ? "flex items-end justify-center" : "grid place-items-center"}`}
@@ -1739,9 +1864,7 @@ export default function SchoolFinancePage({
             >
               <header className="flex shrink-0 items-center justify-between border-b border-slate-200 p-5 dark:border-slate-700">
                 <h2 id="school-finance-form-title" className="text-lg font-semibold">
-                  {formMode === "template"
-                    ? "เตรียมรายการประเภทเงิน"
-                    : "กรอกยอดรายวัน"}
+                  กรอกยอดรายวัน
                 </h2>
                 <button
                   type="button"
@@ -1835,131 +1958,6 @@ export default function SchoolFinancePage({
                     )}
                   </section>
                 )}
-                {formMode === "template" ? (
-                  <>
-                    <section className="rounded-xl border border-blue-200 bg-blue-50 p-4 dark:border-blue-800 dark:bg-blue-950">
-                      <h3 className="font-semibold">นำเข้าเฉพาะรายการจากโรงเรียนต้นแบบ</h3>
-                      <p className="mt-1 text-sm text-slate-500">เลือกไฟล์ Excel ของโรงเรียนต้นแบบ นำมาเฉพาะชื่อ ลำดับ และหัวข้อย่อย โดยไม่คัดลอกยอดเงิน หมายเหตุ หรือผู้ทำรายการ</p>
-                      <input aria-label="นำเข้าเฉพาะรายการประเภทเงิน" className="mt-3 w-full text-sm" type="file" accept=".xlsx,.xls" onChange={event=>{const file=event.target.files?.[0];event.target.value="";if(file){setError("");void readDailyWorkbook(file,{reportDate}).then(result=>{setTemplateImport(result);setTemplateSheet(0);}).catch(()=>setError("อ่านรายการจากไฟล์ไม่สำเร็จ กรุณาตรวจหัวตารางประเภทเงิน"));}}}/>
-                      {templateImport&&<div className="mt-3 flex flex-wrap items-center gap-2"><select aria-label="ชีตต้นแบบรายการ" value={templateSheet} onChange={event=>setTemplateSheet(Number(event.target.value))} className="rounded-lg border border-slate-300 bg-white p-2 dark:bg-slate-900">{templateImport.reports.map((item,index)=><option key={index} value={index}>{item.sourceSheet}</option>)}</select><button type="button" onClick={()=>{setRows(templateRows(templateImport.reports[templateSheet].rows));setTemplateImport(null);}} className="rounded-lg bg-blue-700 px-3 py-2 text-sm text-white">ใช้รายการจากชีตนี้</button></div>}
-                    </section>
-                    <p className="text-sm text-slate-500">ปรับระดับแล้วจะเห็นการเยื้องทันที{report?" เมื่อบันทึกจะปรับตารางวันที่เลือกและเก็บเป็นต้นแบบวันถัดไป โดยคงยอดเดิม":""}</p>
-                    {rows.map((row, i) => (
-                      <article
-                        key={i}
-                        className="space-y-4 rounded-xl border border-slate-200 p-4 transition-[margin] dark:border-slate-700"
-                        style={{marginLeft:(row.level??0)*20}}
-                      >
-                        <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
-                          <label className="text-sm">
-                            ชื่อหัวข้อ / รายการ
-                            <input
-                              required
-                              aria-label={`ชื่อรายการที่ ${i + 1}`}
-                              placeholder="ชื่อรายการ"
-                              value={row.name}
-                              onChange={(e) =>
-                                setRows(
-                                  rows.map((r, j) =>
-                                    j === i
-                                      ? { ...r, name: e.target.value }
-                                      : r,
-                                  ),
-                                )
-                              }
-                              className={input}
-                            />
-                          </label>
-                          <button
-                            type="button"
-                            aria-label={`ลบ ${row.name || "รายการใหม่"}`}
-                            onClick={() =>
-                              setRows(rows.filter((_, j) => j !== i))
-                            }
-                            className="self-end rounded-lg border border-slate-300 p-3 text-slate-500 dark:border-slate-600"
-                          >
-                            <X size={20} />
-                          </button>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-3 text-sm">
-                          <label className="flex items-center gap-2">
-                            <input
-                              type="checkbox"
-                              checked={Boolean(row.group)}
-                              onChange={(e) =>
-                                setRows(
-                                  rows.map((r, j) =>
-                                    j === i
-                                      ? {
-                                          ...r,
-                                          group: e.target.checked,
-                                          cash: e.target.checked ? 0 : r.cash,
-                                          bank: e.target.checked ? 0 : r.bank,
-                                          government: e.target.checked
-                                            ? 0
-                                            : r.government,
-                                        }
-                                      : r,
-                                  ),
-                                )
-                              }
-                            />{" "}
-                            เป็นหัวข้อจัดกลุ่ม
-                          </label>
-                          <label className="flex items-center gap-2">
-                            ระดับ{" "}
-                            <select
-                              value={row.level ?? 0}
-                              onChange={(e) =>
-                                setRows(
-                                  rows.map((r, j) =>
-                                    j === i
-                                      ? { ...r, level: Number(e.target.value) }
-                                      : r,
-                                  ),
-                                )
-                              }
-                              className="rounded-lg border border-slate-300 bg-white px-2 py-1 dark:border-slate-600 dark:bg-slate-800"
-                            >
-                              <option value={0}>ประเภทหลัก</option>
-                              <option value={1}>หัวข้อย่อย</option>
-                              <option value={2}>รายการย่อย</option>
-                            </select>
-                          </label>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3 text-sm dark:border-slate-700">
-                          <button type="button" onClick={()=>setRows(insertTemplateRow(rows,i,row.level??0))} className="rounded-lg border border-slate-300 px-3 py-1.5 dark:border-slate-600">＋ แทรกบน</button>
-                          <button type="button" onClick={()=>setRows(insertTemplateRow(rows,i+1,row.level??0))} className="rounded-lg border border-slate-300 px-3 py-1.5 dark:border-slate-600">＋ แทรกล่าง</button>
-                          <button type="button" aria-label={`เลื่อนรายการที่ ${i+1} ขึ้น`} disabled={i===0} onClick={()=>setRows(moveTemplateRow(rows,i,i-1))} className="rounded-lg border border-slate-300 px-3 py-1.5 disabled:opacity-30 dark:border-slate-600">↑ ขึ้น</button>
-                          <button type="button" aria-label={`เลื่อนรายการที่ ${i+1} ลง`} disabled={i===rows.length-1} onClick={()=>setRows(moveTemplateRow(rows,i,i+1))} className="rounded-lg border border-slate-300 px-3 py-1.5 disabled:opacity-30 dark:border-slate-600">↓ ลง</button>
-                          <label className="ml-auto flex items-center gap-2">ย้ายไปบรรทัด
-                            <select aria-label={`ย้ายรายการที่ ${i+1} ไปบรรทัด`} value="" onChange={event=>{const target=event.target.value;if(target!=="")setRows(moveTemplateRow(rows,i,Number(target)));}} className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 dark:border-slate-600 dark:bg-slate-800">
-                              <option value="" disabled>เลือกบรรทัด</option>{rows.map((_,index)=><option key={index} value={index}>{index+1}</option>)}
-                            </select>
-                          </label>
-                        </div>
-                      </article>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setRows([
-                          ...rows,
-                          {
-                            name: "",
-                            cash: 0,
-                            bank: 0,
-                            government: 0,
-                            level: 0,
-                          },
-                        ])
-                      }
-                      className="w-full rounded-lg border border-dashed border-blue-400 p-3 text-blue-700 dark:text-blue-300"
-                    >
-                      + เพิ่มรายการ
-                    </button>
-                  </>
-                ) : (
                   <>
                     <p className="text-sm text-slate-500">
                       เลือกประเภทเงินแล้วกรอกยอด ช่องรวมจะคำนวณให้อัตโนมัติ
@@ -2048,7 +2046,6 @@ export default function SchoolFinancePage({
                       ),
                     )}
                   </>
-                )}
                 {error && (
                   <p role="alert" className="text-red-600">
                     {error}
@@ -2070,9 +2067,7 @@ export default function SchoolFinancePage({
                 >
                   {savingReport
                     ? "กำลังบันทึก…"
-                    : formMode === "template"
-                      ? "บันทึกรายการให้โรงเรียน"
-                      : "บันทึกยอดรายวัน"}
+                    : "บันทึกยอดรายวัน"}
                 </button>
               </footer>
             </form>
@@ -2082,4 +2077,7 @@ export default function SchoolFinancePage({
     </div>
   );
 }
+
+
+
 

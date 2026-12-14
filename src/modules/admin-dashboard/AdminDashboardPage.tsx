@@ -137,9 +137,8 @@ export default function AdminDashboardPage({
       ),
     [analytics],
   );
-  const trialToday = members.filter(
+  const startedToday = members.filter(
     (item) =>
-      item.plan === "trial" &&
       item.createdAt &&
       thaiDateKey(item.createdAt) === thaiDateKey(new Date()),
   ).length;
@@ -194,13 +193,13 @@ export default function AdminDashboardPage({
               <Clock3 size={22} />
             </span>
             <p className="mt-4 text-sm font-semibold text-slate-600 dark:text-slate-300">
-              เริ่มทดลองใช้วันนี้
+              เริ่มเข้าใช้งาน
             </p>
             <strong className="mt-1 block text-4xl tabular-nums">
-              {loading ? <LoadingSkeleton size={36} style={{width:110}}/> : number(trialToday)}
+              {loading ? <LoadingSkeleton size={36} style={{width:110}}/> : number(startedToday)}
             </strong>
             <p className="mt-2 text-xs text-slate-500">
-              บัญชีที่สมัครแพ็กเกจทดลองวันนี้ · เวลาไทย
+              บัญชีที่เริ่มใช้งานวันนี้ · เวลาไทย
             </p>
           </section>
           <section className="rounded-2xl border border-blue-200 bg-gradient-to-br from-white to-blue-50 p-5 shadow-sm dark:border-blue-900 dark:from-slate-900 dark:to-blue-950/40">
@@ -276,8 +275,8 @@ export default function AdminDashboardPage({
                       </p>
                       <p className="truncate text-xs text-slate-500">
                         {item.schoolName || "ไม่ระบุโรงเรียน"} ·{" "}
-                        {item.plan === "trial"
-                          ? "ทดลองใช้"
+                        {item.plan === "trial" || item.plan === "free"
+                          ? "แพ็กเกจฟรี"
                           : item.plan === "paid"
                             ? "ชำระเงิน"
                             : item.plan === "lifetime"

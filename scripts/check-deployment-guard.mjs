@@ -44,3 +44,9 @@ test("health checks reject wrong build IDs rather than treating an HTML fallback
  globalThis.fetch=async()=>({ok:true,json:async()=>({buildId:"old"})});
  try{await assert.rejects(checkDeployment({buildId:"new",browser:null}),/does not match/);}finally{globalThis.fetch=previousFetch;}
 });
+
+test("deployment rejects a missing quota endpoint", async()=>{
+ const previousFetch=globalThis.fetch;
+ globalThis.fetch=async url=>url.includes("version.json")?{ok:true,json:async()=>({buildId:"new"})}:url.endsWith("export-quotas")?{status:404,json:async()=>({})}:url.endsWith("system/trial")?{status:200,json:async()=>({trialDays:9,monthlyPriceSatang:9900})}:{status:401,json:async()=>({})};
+ try{await assert.rejects(checkDeployment({buildId:"new",browser:null}),/export-quotas returned HTTP 404/);}finally{globalThis.fetch=previousFetch;}
+});

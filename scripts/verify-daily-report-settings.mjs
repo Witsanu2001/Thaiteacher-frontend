@@ -16,7 +16,7 @@ try {
       assert.equal(route.request().postDataJSON().mode, "automatic");
       mode = "automatic"; writes++;
     }
-    await route.fulfill({ json: { mode, canManage } });
+    await route.fulfill({ json: { mode, canManage, enabledFrom: "2026-12-01" } });
   });
   const url = `${server.resolvedUrls.local[0]}scripts/fixtures/daily-report-settings.html`;
   await page.goto(url);

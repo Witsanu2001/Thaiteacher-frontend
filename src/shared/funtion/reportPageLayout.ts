@@ -9,12 +9,12 @@ export type ReportLayoutPage = { id: string; rows: ReportLayoutRow[] };
 export type ReportLayout = { pages: ReportLayoutPage[] };
 export const newId = () => Math.random().toString(36).slice(2, 10);
 const block=(type:ReportBlockType,text?:string,position?:string):ReportBlock=>({id:newId(),type,text,position,dateMode:'report',align:type==='text'&&text==='รายงานเงินคงเหลือประจำวัน'?'center':undefined});
-const signature=(role:string):ReportBlock=>({...block('signature'),text:`ลงชื่อ............................................. ${role}\n(.............................................)\nตำแหน่ง .............................................`});
+const signature=(role:string):ReportBlock=>({...block('signature'),align:'center',text:`ลงชื่อ............................................. ${role}\n(.............................................)\nตำแหน่ง .............................................`});
 const row=(columns:1|2|3,blocks:(ReportBlock|null)[]):ReportLayoutRow=>({id:newId(),columns,blocks});
 export const defaultReportLayout=(school:string):ReportLayout=>({pages:[{id:newId(),rows:[
- row(1,[block('text',school)]),
+ row(1,[{...block('text',school),align:'center'}]),
  row(1,[block('text','รายงานเงินคงเหลือประจำวัน')]),
- row(1,[block('date')]),
+ row(1,[{...block('date'),align:'center'}]),
  row(1,[block('table')]),
  row(2,[null,signature('ผู้จัดทำรายงาน')]),
  row(1,[block('text','คณะกรรมการเก็บรักษาเงินได้ตรวจนับเงินสดคงเหลือประจำวันถูกต้องตามรายการข้างต้นแล้ว')]),
@@ -26,7 +26,7 @@ export const defaultReportLayout=(school:string):ReportLayout=>({pages:[{id:newI
  ]}]});
 export const layoutKey=(school:string)=>`school-report-layout:${school}`;
 export const loadReportLayout=(school:string):ReportLayout=>{
- try {const saved=JSON.parse(scopedStorage.getItem(layoutKey(school))||'null');if(saved?.pages?.length&&Array.isArray(saved.pages)){for(const page of saved.pages)for(const row of page.rows||[])for(const item of row.blocks||[])if(item?.type==='signature'&&item.signatureSuffix===undefined&&['ผู้จัดทำรายงาน','กรรมการ','หัวหน้าหน่วยงาน','ผู้รับเงิน'].includes(item.position)){item.signatureSuffix=item.position;item.position=''}return saved as ReportLayout}}catch{/* use default */}
+ try {const saved=JSON.parse(scopedStorage.getItem(layoutKey(school))||'null');if(saved?.pages?.length&&Array.isArray(saved.pages)){for(const page of saved.pages)for(const row of page.rows||[])for(const item of row.blocks||[]){if(item?.type==='signature'&&!item.align)item.align='center';if(item?.type==='signature'&&item.signatureSuffix===undefined&&['ผู้จัดทำรายงาน','กรรมการ','หัวหน้าหน่วยงาน','ผู้รับเงิน'].includes(item.position)){item.signatureSuffix=item.position;item.position=''}}const first=saved.pages[0]; const tableIndex=first.rows.findIndex((r:ReportLayoutRow)=>r.blocks.some(b=>b?.type==='table')); for(const [index,r] of (first.rows as ReportLayoutRow[]).entries()){if(tableIndex>=0&&index>=tableIndex)break; if(r.columns!==1)continue; for(const b of r.blocks){if(b&&!b.align&&(b.type==='date'||index===0&&b.type==='text'))b.align='center';}} return saved as ReportLayout}}catch{/* use default */}
  return defaultReportLayout(school);
 };
 export const hasSavedReportLayout=(school:string)=>Boolean(scopedStorage.getItem(layoutKey(school)));
@@ -51,3 +51,4 @@ export const signatureLines=(item:ReportBlock)=>signatureText(item).split('\n');
 export const reportTableAmount = (value: number, block?: ReportBlock) => block?.tableShowZero === false && value === 0 ? "" : money(value);
 
 export const reportTableAlign = (block: ReportBlock | undefined, column:number, region:"header"|"body"|"total") => (region === "header" ? block?.tableHeaderAligns?.[column] : region === "total" ? block?.tableTotalAligns?.[column] : block?.tableBodyAligns?.[column]) || (region === "header" ? block?.tableHeaderAlign || "center" : column>0 && column<5 ? "right" : "left");
+

@@ -19,7 +19,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { auth } from "../../config/firebase";
-import { getProfile } from "../../config/services/users.service";
+
 import {
   acceptSchoolInvitation,
   previewSchoolInvitation,
@@ -105,10 +105,7 @@ export default function SchoolInvitationPage() {
       setLoading(true);
       void (async () => {
         try {
-          // Creates a signup contract for a new Google account without opening the
-          // finance workspace or writing any empty school data before joining.
-          await getProfile(current, true);
-          if (!active || request !== sequence) return;
+          // The preview API validates invitations before bootstrapping new profiles.
           const value = await previewSchoolInvitation(current, token);
           if (active && request === sequence) setPreview(value);
         } catch (cause) {

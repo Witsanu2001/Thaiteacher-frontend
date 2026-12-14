@@ -53,8 +53,7 @@ export async function buildReportWord({ school, date, rows, layout, config }: In
     const [year, month, day] = date.split("-").map(Number);
     const thaiMonth = new Intl.DateTimeFormat("th-TH", { month: "long" }).format(new Date(year, month - 1, 1));
     const centered: ReportBlock = { id: "", type: "text", align: "center", fontSize: 12 };
-    const left: ReportBlock = { ...centered, align: "left" };
-    children.push(paragraph(school, left), paragraph(config.reportTitle, centered), paragraph(`ประจำวันที่ ${day} เดือน ${thaiMonth} พ.ศ. ${year + 543}`, left));
+    children.push(paragraph(school, centered), paragraph(config.reportTitle, centered), paragraph(`ประจำวันที่ ${day} เดือน ${thaiMonth} พ.ศ. ${year + 543}`, centered));
     children.push(table(defaultTableHeaders, rows));
     children.push(paragraph(`ลงชื่อ............................................. ผู้จัดทำรายงาน\n(${config.makerName || "............................................."})\nตำแหน่ง ${config.makerPosition || "............................................."}`, { id: "", type: "signature", align: "right" }));
     children.push(paragraph(config.committeeStatement));
